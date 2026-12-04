@@ -22,7 +22,7 @@ def main():
     assert not Path(installed.__file__).resolve().is_relative_to(ROOT/'applications'), 'Install the wheel first'
     sys.path[:0]=[str(ROOT/'applications/workforce-registry/tests'),str(DIOS/'backend'),
                   str(DIOS/'backend/tests'),str(DIOS/'sdk/python/tests')]
-    names=['test_organization_setup.OrganizationSetupTests','test_organization_lifecycle.OrganizationLifecycleTests','test_department_access.DepartmentAccessTests','test_management.ManagementTests','test_registry','test_runtime_integration','test_workitems','test_rework','test_groups','test_interventions','test_compensations','test_takeover_joint']
+    names=['test_employee_preparation.EmployeePreparationTests','test_memberships.MembershipTests','test_organization_setup.OrganizationSetupTests','test_organization_lifecycle.OrganizationLifecycleTests','test_department_access.DepartmentAccessTests','test_management.ManagementTests','test_registry','test_runtime_integration','test_workitems','test_rework','test_groups','test_interventions','test_compensations','test_takeover_joint']
     if args.native_image:
         os.environ['DIOS_WORKITEM_TEST_IMAGE']=args.native_image
         names.append('test_workitem_joint_native')
@@ -39,7 +39,9 @@ def main():
     start=time.time()
     with (output/'tests.log').open('w') as stream:
         result=unittest.TextTestRunner(stream=stream,verbosity=2,resultclass=Result).run(suite)
-    sources=['applications/workforce-registry/tests/test_organization_setup.py',
+    sources=['applications/workforce-registry/tests/test_employee_preparation.py',
+             'applications/workforce-registry/tests/test_memberships.py',
+             'applications/workforce-registry/tests/test_organization_setup.py',
              'applications/workforce-registry/tests/test_organization_lifecycle.py',
              'applications/workforce-registry/src/dios_workforce/access.py',
              'applications/workforce-registry/tests/test_department_access.py',
@@ -68,7 +70,7 @@ def main():
              'scripts/qualify_workforce_registry.py']
     report={'result':'PASS' if result.wasSuccessful() and not result.skipped else 'FAIL',
         'tests_run':result.testsRun,'skipped':len(result.skipped),'duration_seconds':round(time.time()-start,3),
-        'application':'dios-workforce-registry==0.7.2','sdk':'dios-sdk==0.1.22','cases':cases,
+        'application':'dios-workforce-registry==0.7.3','sdk':'dios-sdk==0.1.22','cases':cases,
         'installed_module_sha256':hashlib.sha256(Path(installed.__file__).read_bytes()).hexdigest(),
         'source_hashes':{p:hashlib.sha256(((DIOS if p.startswith(('backend/','sdk/','cli/')) else ROOT)/p).read_bytes()).hexdigest() for p in sources},
         'conditions':{'identity':'synthetic dedicated principals; independent application SQLite',

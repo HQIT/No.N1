@@ -27,12 +27,28 @@ class Department(Strict):
     leader_id: str|None=None
     active: bool=True
     expected_version: int=Field(default=0,ge=0)
+class Membership(Strict):
+    department_id: str
+    position: str=Field(default="",max_length=120)
+
 class Member(Strict):
+    memberships: list[Membership]|None=Field(default=None,min_length=1,max_length=100)
     name: str=Field(min_length=1,max_length=120)
     department_id: str
     active: bool=True
     expected_version: int=Field(default=0,ge=0)
+class EmployeeDraft(Strict):
+    key: str=Field(min_length=1,max_length=120,pattern=r"^[a-zA-Z0-9._-]+$")
+    name: str=Field(min_length=1,max_length=120)
+    role: str=Field(min_length=1,max_length=200)
+    responsibilities: str=Field(min_length=1,max_length=2000)
+    department_id: str|None=None
+    expected_outputs: list[str]=Field(default_factory=list,max_length=20)
+    prerequisites: list[str]=Field(default_factory=list,max_length=20)
+    expected_version: int=Field(default=0,ge=0)
+
 class Employee(Strict):
+    draft_version: int|None=Field(default=None,ge=1)
     key: str=Field(min_length=1,max_length=120,pattern=r"^[a-zA-Z0-9._-]+$")
     name: str=Field(min_length=1,max_length=120)
     department_id: str
@@ -120,7 +136,7 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
             used={x['account'] for x in o.rows('assignments')}
             all_departments=[x for x in o.rows('departments') if access.allows(x['id'])]
             departments=[x for x in all_departments if not x['deleted_at']]
-            all_members=[x for x in o.rows('members') if access.allows(x['department_id'])]
+            all_members=[access.member_view(o,x) for x in o.rows('members') if access.visible_member(x)]
             members=[x for x in all_members if not x['deleted_at']]
             visible_departments={x['id'] for x in departments};visible_members={x['id'] for x in members}
             for department in departments:
@@ -132,6 +148,7 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
             return dict(organization=root['name'] if root else '',organization_root=root,actor=who,role=access.role,
                 access=dict(department_ids=access.departments,manage_hierarchy=access.manage_hierarchy),
                 departments=departments,members=members,employees=employees,
+                employee_drafts=[d for d in o.employee_drafts() if (access.departments is None if d['department_id'] is None else access.allows(d['department_id']))],
                 deleted_departments=[dict(x,parent_id=x['parent_id'] if access.allows(x['parent_id']) else None,leader_id=None) for x in all_departments if x['deleted_at']] if access.manage_hierarchy else [],
                 deleted_members=[x for x in all_members if x['deleted_at']] if access.role=='admin' else [],
                 templates=[dict(id=k,name=v['name'],role=v['role']) for k,v in config['templates'].items()],
@@ -158,12 +175,14 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
     async def member(value:Member,who=Depends(actor)):
         async with state(who) as (_,o,access):
             access.require_department(value.department_id)
+            for membership in value.memberships or []:access.require_department(membership.department_id)
             return o.save_member(value.model_dump(),who)
     @router.put('/members/{id}')
     async def member_update(id:str,value:Member,who=Depends(actor)):
         async with state(who) as (_,o,access):
             access.require_member_write(o,id)
             access.require_department(value.department_id)
+            for membership in value.memberships or []:access.require_department(membership.department_id)
             return o.save_member(value.model_dump(),who,id)
 
     @router.delete('/departments/{id}')
@@ -190,6 +209,17 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
             access.require_member_write(o,id)
             return o.restore('members',id,value.expected_version,who)
 
+    @router.post('/employee-drafts')
+    async def employee_draft(value:EmployeeDraft,who=Depends(actor)):
+        async with state(who) as (_,o,access):
+            id='employee-'+hashlib.sha256(value.key.encode()).hexdigest()[:32]
+            old=o.employee_draft(id)
+            for department in [value.department_id]+([old['department_id']] if old else []):
+                if department is None:access.require_hierarchy()
+                else:access.require_department(department)
+            if value.department_id:o.active('departments',value.department_id)
+            return o.save_employee_draft(id,value.model_dump(),who)
+
     @router.post('/employees')
     async def employee(value:Employee,who=Depends(actor)):
         async with state(who) as (r,o,access):
@@ -198,10 +228,17 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
             access.require_account(value.account,config['accounts'])
             o.active('departments',value.department_id);o.active('members',value.owner_id)
             check(value.template in config['templates'],'TEMPLATE_NOT_FOUND')
-            identity=principal(await client(value.account).identity())
-            template=config['templates'][value.template]
-            tid=value.template+'-'+hashlib.sha256(encoded(template).encode()).hexdigest()[:12]
             id='employee-'+hashlib.sha256(value.key.encode()).hexdigest()[:32]
+            template=dict(config['templates'][value.template])
+            prepared=o.employee_draft(id)
+            if prepared:
+                if prepared['department_id'] is None:access.require_hierarchy()
+                else:access.require_department(prepared['department_id'])
+                check(value.draft_version==prepared['version'],'EMPLOYEE_VERSION_CONFLICT')
+                check(prepared['department_id'] in (None,value.department_id),'DEPARTMENT_ACCESS_DENIED')
+                template.update(role=prepared['role'],responsibilities=prepared['responsibilities'])
+            identity=principal(await client(value.account).identity())
+            tid=value.template+'-'+hashlib.sha256(encoded(template).encode()).hexdigest()[:12]
             definition=dict(template,name=value.name,owner=value.owner_id,audience=value.department_id)
             previous=r.db.execute('SELECT * FROM employees WHERE id=?',(id,)).fetchone()
             if previous:

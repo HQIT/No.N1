@@ -17,8 +17,13 @@ class Organization:
         CREATE TABLE IF NOT EXISTS non1_members (
           id TEXT PRIMARY KEY, name TEXT NOT NULL, department_id TEXT NOT NULL,
           active INTEGER NOT NULL DEFAULT 1, version INTEGER NOT NULL DEFAULT 1);
+        CREATE TABLE IF NOT EXISTS non1_memberships (
+          member_id TEXT NOT NULL, department_id TEXT NOT NULL, position TEXT NOT NULL DEFAULT '',
+          PRIMARY KEY(member_id,department_id));
         CREATE TABLE IF NOT EXISTS non1_assignments (
           employee TEXT PRIMARY KEY, department_id TEXT NOT NULL, owner_id TEXT NOT NULL, account TEXT UNIQUE NOT NULL);
+        CREATE TABLE IF NOT EXISTS non1_employee_drafts (
+          employee TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, definition TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1);
         CREATE TABLE IF NOT EXISTS non1_requests (
           key TEXT PRIMARY KEY, employee TEXT NOT NULL, revision INTEGER NOT NULL,
           kind TEXT NOT NULL, request TEXT NOT NULL, run_id TEXT, observation TEXT, observed_at REAL);
@@ -32,7 +37,15 @@ class Organization:
             name = 'non1_' + table
             if 'deleted_at' not in {r[1] for r in self.db.execute('PRAGMA table_info(' + name + ')')}:
                 self.db.execute('ALTER TABLE ' + name + ' ADD COLUMN deleted_at TEXT')
+        # Preserve stable member IDs; legacy department_id remains the primary affiliation.
+        self.db.execute("INSERT OR IGNORE INTO non1_memberships(member_id,department_id) SELECT id,department_id FROM non1_members")
         self.db.commit()
+
+    def memberships(self, member):
+        return [dict(r) for r in self.db.execute('SELECT department_id,position FROM non1_memberships WHERE member_id=? ORDER BY rowid',(member,))]
+
+    def member_view(self, row):
+        return dict(row,memberships=[dict(m,is_primary=m['department_id']==row['department_id']) for m in self.memberships(row['id'])])
 
     def root(self, configured_name=None):
         # Explicit deployment configuration imports once; an empty installation stays unset.
@@ -69,13 +82,14 @@ class Organization:
 
     def rows(self, table):
         check(table in ('departments','members','assignments'), 'INVALID_COLLECTION')
-        return [dict(r) for r in self.db.execute('SELECT * FROM non1_'+table+' ORDER BY rowid')]
+        rows=[dict(r) for r in self.db.execute('SELECT * FROM non1_'+table+' ORDER BY rowid')]
+        return [self.member_view(r) for r in rows] if table=='members' else rows
 
     def get(self, table, id):
         check(table in ('departments','members'), 'INVALID_COLLECTION')
         row=self.db.execute('SELECT * FROM non1_'+table+' WHERE id=?',(id,)).fetchone()
         check(row is not None, 'ORGANIZATION_OBJECT_NOT_FOUND')
-        return dict(row)
+        return self.member_view(dict(row)) if table=='members' else dict(row)
 
     def active(self, table, id):
         row=self.get(table,id);check(not row['deleted_at'], 'ORGANIZATION_OBJECT_DELETED');check(row['active'], 'ORGANIZATION_OBJECT_INACTIVE');return row
@@ -104,6 +118,7 @@ class Organization:
                 check(not old['deleted_at'],'ORGANIZATION_OBJECT_DELETED')
                 check(old['version']==value['expected_version'],'ORGANIZATION_VERSION_CONFLICT')
                 if not value['active']:
+                    check(not self.db.execute('SELECT 1 FROM non1_memberships a JOIN non1_members m ON m.id=a.member_id WHERE a.department_id=? AND m.active=1 AND m.deleted_at IS NULL',(id,)).fetchone(),'DEPARTMENT_IN_USE')
                     for table,field in [('departments','parent_id'),('members','department_id')]:
                         check(not self.db.execute('SELECT 1 FROM non1_'+table+' WHERE '+field+'=? AND active=1',(id,)).fetchone(),'DEPARTMENT_IN_USE')
                     check(not self.db.execute("SELECT 1 FROM non1_assignments a JOIN employees e ON e.id=a.employee WHERE a.department_id=? AND e.state!='disabled'",(id,)).fetchone(),'DEPARTMENT_IN_USE')
@@ -117,21 +132,36 @@ class Organization:
         return self.get('departments',id)
 
     def save_member(self,value,actor,id=None):
-        self.active('departments',value['department_id'])
+        old=self.get('members',id) if id else None
+        primary=value['department_id']
+        memberships=value.get('memberships')
+        if memberships is None:
+            memberships=[dict(department_id=primary,position='')]
+            if old:
+                memberships += [dict(department_id=m['department_id'],position=m['position']) for m in old['memberships'] if m['department_id'] not in (old['department_id'],primary)]
+                memberships[0]['position']=next((m['position'] for m in old['memberships'] if m['department_id']==primary),'')
+        ids=[m['department_id'] for m in memberships]
+        check(primary in ids and len(set(ids))==len(ids),'INVALID_MEMBERSHIPS')
+        for department in ids:self.active('departments',department)
         with self.db:
-            if id:
-                old=self.get('members',id)
+            if old:
                 check(not old['deleted_at'],'ORGANIZATION_OBJECT_DELETED')
                 check(old['version']==value['expected_version'],'ORGANIZATION_VERSION_CONFLICT')
+                removed={m['department_id'] for m in old['memberships']}-set(ids)
+                for department in removed:
+                    check(not self.db.execute("SELECT 1 FROM non1_assignments a JOIN employees e ON e.id=a.employee WHERE a.owner_id=? AND a.department_id=? AND e.state!='disabled'",(id,department)).fetchone(),'MEMBERSHIP_EXECUTION_IN_USE')
+                    check(not self.db.execute('SELECT 1 FROM non1_departments WHERE id=? AND leader_id=? AND deleted_at IS NULL',(department,id)).fetchone(),'LEADER_IN_USE')
                 if not value['active']:
                     check(not self.db.execute("SELECT 1 FROM non1_assignments a JOIN employees e ON e.id=a.employee WHERE a.owner_id=? AND e.state!='disabled'",(id,)).fetchone(),'OWNER_IN_USE')
                     check(not self.db.execute('SELECT 1 FROM non1_departments WHERE leader_id=? AND active=1',(id,)).fetchone(),'LEADER_IN_USE')
-                self.db.execute('UPDATE non1_members SET name=?,department_id=?,active=?,version=version+1 WHERE id=?',(value['name'],value['department_id'],value['active'],id))
+                self.db.execute('UPDATE non1_members SET name=?,department_id=?,active=?,version=version+1 WHERE id=?',(value['name'],primary,value['active'],id))
             else:
                 check(value['expected_version']==0,'ORGANIZATION_VERSION_CONFLICT')
                 id='member-'+uuid4().hex
-                self.db.execute('INSERT INTO non1_members(id,name,department_id,active) VALUES (?,?,?,?)',(id,value['name'],value['department_id'],value['active']))
-            self.audit(actor,'member.saved',id,value)
+                self.db.execute('INSERT INTO non1_members(id,name,department_id,active) VALUES (?,?,?,?)',(id,value['name'],primary,value['active']))
+            self.db.execute('DELETE FROM non1_memberships WHERE member_id=?',(id,))
+            self.db.executemany('INSERT INTO non1_memberships VALUES (?,?,?)',[(id,m['department_id'],m.get('position','')) for m in memberships])
+            self.audit(actor,'member.saved',id,dict(value,memberships=memberships))
         return self.get('members',id)
 
     def delete(self, table, id, version, actor):
@@ -141,6 +171,7 @@ class Organization:
             check(row['version'] == version, 'ORGANIZATION_VERSION_CONFLICT')
             check(not row['deleted_at'], 'ORGANIZATION_OBJECT_DELETED')
             if table == 'departments':
+                check(not self.db.execute('SELECT 1 FROM non1_memberships a JOIN non1_members m ON m.id=a.member_id WHERE a.department_id=? AND m.deleted_at IS NULL',(id,)).fetchone(),'DEPARTMENT_DELETE_REFERENCED')
                 for child, field in [('departments', 'parent_id'), ('members', 'department_id')]:
                     check(not self.db.execute('SELECT 1 FROM non1_' + child + ' WHERE ' + field + '=? AND deleted_at IS NULL', (id,)).fetchone(), 'DEPARTMENT_DELETE_REFERENCED')
                 check(not self.db.execute('SELECT 1 FROM non1_assignments WHERE department_id=?', (id,)).fetchone(), 'DEPARTMENT_DELETE_REFERENCED')
@@ -159,11 +190,33 @@ class Organization:
             check(bool(row['deleted_at']), 'ORGANIZATION_OBJECT_NOT_DELETED')
             parent = row['parent_id'] if table == 'departments' else row['department_id']
             if parent:self.active('departments', parent)
+            if table=='members':
+                for m in self.memberships(id):self.active('departments',m['department_id'])
             # Restore as inactive; enabling and any execution authority stay explicit.
             extra = ',leader_id=NULL' if table == 'departments' else ''
             self.db.execute('UPDATE non1_' + table + ' SET deleted_at=NULL,active=0,version=version+1' + extra + ' WHERE id=?', (id,))
             self.audit(actor, table + '.restored', id, dict(expected_version=version))
         return self.get(table, id)
+
+    def employee_draft(self, id):
+        row=self.db.execute('SELECT * FROM non1_employee_drafts WHERE employee=?',(id,)).fetchone()
+        return dict(id=row['employee'],key=row['key'],version=row['version'],state='preparing',**json.loads(row['definition'])) if row else None
+
+    def employee_drafts(self):
+        return [self.employee_draft(r[0]) for r in self.db.execute('SELECT employee FROM non1_employee_drafts WHERE employee NOT IN (SELECT id FROM employees) ORDER BY rowid')]
+
+    def save_employee_draft(self, id, value, actor):
+        old=self.employee_draft(id)
+        content={k:v for k,v in value.items() if k not in ('key','expected_version')}
+        with self.db:
+            check(not self.db.execute('SELECT 1 FROM employees WHERE id=?',(id,)).fetchone(),'EMPLOYEE_ALREADY_BOUND')
+            if old and old['key']==value['key'] and {k:old[k] for k in content}==content:
+                return old
+            check(value['expected_version']==(old['version'] if old else 0),'EMPLOYEE_VERSION_CONFLICT')
+            if old:self.db.execute('UPDATE non1_employee_drafts SET definition=?,version=version+1 WHERE employee=?',(encoded(content),id))
+            else:self.db.execute('INSERT INTO non1_employee_drafts(employee,key,definition) VALUES (?,?,?)',(id,value['key'],encoded(content)))
+            self.audit(actor,'employee.draft-saved',id,content)
+        return self.employee_draft(id)
 
     def employees(self):
         result=[]

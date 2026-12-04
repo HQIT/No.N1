@@ -18,3 +18,10 @@ test('paths and move exclusions terminate for a malformed cycle',()=>{
  const cycle=[{id:'a',parent_id:'b'},{id:'b',parent_id:'a'}];
  assert.equal(descendants(cycle,'a').size,2);assert.equal(departmentPath(cycle,'a').length,2);
 });
+test('multiple affiliations match either department without duplicate people',()=>{
+ const shared=[{id:'1',name:'Shared',department_id:'a',memberships:[{department_id:'a'},{department_id:'b'}],active:1}];
+ assert.equal(visibleMembers(shared,departments,'a',true,'','active').length,1);
+ assert.equal(visibleMembers(shared,departments,'b',false,'','active').length,1);
+ assert.equal(visibleMembers(shared,departments,'',false,'','active').length,1);
+ assert.equal(visibleMembers(shared,departments,'c',false,'','active').length,0);
+});

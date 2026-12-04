@@ -10,7 +10,7 @@ No.N1 定位为“企业的第 N+1 个部门”，提供客户无关的数字员
 
 ```bash
 pip wheel --no-deps sdk/python applications/workforce-registry -w workspace/workforce-dist
-pip install workspace/workforce-dist/dios_sdk-0.1.22-py3-none-any.whl workspace/workforce-dist/dios_workforce_registry-0.7.2-py3-none-any.whl
+pip install workspace/workforce-dist/dios_sdk-0.1.22-py3-none-any.whl workspace/workforce-dist/dios_workforce_registry-0.7.3-py3-none-any.whl
 dios-workforce --help
 dios-workitem --help
 ```
@@ -22,6 +22,10 @@ dios-workitem --help
 一个实例服务一家企业。新安装使用空状态目录，管理 API 配置中的 `organization` 留空或省略；管理员认证后在页面填写企业名称完成初始化。已有非空配置首次导入，保留所有既有数据；企业改名通过“企业设置”维护。产品不提供多租户及组织切换。
 
 `PUT /api/v1/organization` 接收 `{ "name": "企业名称", "expected_version": 0 }`；修改时传当前版本。未初始化前业务管理操作返回 `ORGANIZATION_SETUP_REQUIRED`。初始化不会授予 DiOS 执行权限。[完整安装边界与契约](../../docs/design/enterprise-initialization.md)
+
+## 部门兼任与员工建档
+
+成员 API 支持主部门和多条 `memberships` 任职关系，源/目标部门与共享引用统一检查。尚缺执行配置时可通过 `POST /api/v1/employee-drafts` 创建待配置档案；该状态没有执行权限。[接口与权限细则](../../docs/design/member-affiliations.md)
 
 ## 从模板到任务
 
