@@ -50,6 +50,8 @@ No.N1 与 DiOS 分别建库、部署和发布。组织、岗位、人员及工�
 
 ## 开始使用
 
+主题通过图标与文字分段切换浅色、深色和跟随系统，默认跟随系统；支持键盘方向键和偏好保留。
+
 ```sh
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
