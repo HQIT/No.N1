@@ -25,7 +25,7 @@ SCIM Enterprise User 扩展提供 organization、division、department、manager
 
 ## 当前能力与开放项
 
-现有 directory-bridge 已支持已知 SCIM 资源同步、条件读取、持久重试和 DiOS 授权映射，42 项验证通过。No.N1 已支持本地组织与人员管理。完整 OA/HR 部门及成员导入、外部字段锁定、企业 SSO 联验仍需目标产品与授权测试环境，留在 No.N1 #2，未宣称已完成互联。
+现有 directory-bridge 已支持已知 SCIM 资源同步、条件读取、持久重试和 DiOS 授权映射，42 项验证通过。No.N1 已支持本地组织与人员管理，以及显式部门范围的管理员/只读权限矩阵；接口和工作统计采用同一范围。完整 OA/HR 部门及成员导入、外部字段锁定、企业 SSO 联验仍需目标产品与授权测试环境，留在 No.N1 #2，未宣称已完成互联。
 
 ## 依据
 

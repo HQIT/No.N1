@@ -22,7 +22,7 @@ def main():
     assert not Path(installed.__file__).resolve().is_relative_to(ROOT/'applications'), 'Install the wheel first'
     sys.path[:0]=[str(ROOT/'applications/workforce-registry/tests'),str(DIOS/'backend'),
                   str(DIOS/'backend/tests'),str(DIOS/'sdk/python/tests')]
-    names=['test_management.ManagementTests','test_registry','test_runtime_integration','test_workitems','test_rework','test_groups','test_interventions','test_compensations','test_takeover_joint']
+    names=['test_department_access.DepartmentAccessTests','test_management.ManagementTests','test_registry','test_runtime_integration','test_workitems','test_rework','test_groups','test_interventions','test_compensations','test_takeover_joint']
     if args.native_image:
         os.environ['DIOS_WORKITEM_TEST_IMAGE']=args.native_image
         names.append('test_workitem_joint_native')
@@ -39,7 +39,9 @@ def main():
     start=time.time()
     with (output/'tests.log').open('w') as stream:
         result=unittest.TextTestRunner(stream=stream,verbosity=2,resultclass=Result).run(suite)
-    sources=['applications/workforce-registry/src/dios_workforce/organization.py',
+    sources=['applications/workforce-registry/src/dios_workforce/access.py',
+             'applications/workforce-registry/tests/test_department_access.py',
+             'applications/workforce-registry/src/dios_workforce/organization.py',
              'applications/workforce-registry/src/dios_workforce/service.py',
              'applications/workforce-registry/tests/test_management.py',
              'applications/workforce-registry/src/dios_workforce/registry.py',
@@ -77,7 +79,7 @@ def main():
             'interventions':'durable takeover intent, confirmed cancellation before human ownership, current-authority handback and versioned runtime approval projection',
             'groups':'fixed one-level child set, distinct employee identities, separate parent reviewer, live per-Run artifact checks and explicit aggregate decision'},
         'not_qualified':['enterprise directory/SSO','physical Runtime replacement','cross-Harness live switch',
-                         'enterprise SSO and fine-grained business role model',
+                         'enterprise SSO and configurable business role model',
                          'recursive decomposition and parent replanning']}
     if args.native_image:
         from test_workitem_joint_native import OBSERVATIONS
