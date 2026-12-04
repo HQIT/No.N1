@@ -235,7 +235,6 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
             access.require_account(value.account,config['accounts'])
             o.active('departments',value.department_id)
             if value.owner_id:o.active('members',value.owner_id)
-            check(value.template in config['templates'],'TEMPLATE_NOT_FOUND')
             id='employee-'+hashlib.sha256(value.key.encode()).hexdigest()[:32]
             template=Jobs(o).template(value.template,config['templates'])
             template_digest=hashlib.sha256(encoded(template).encode()).hexdigest()
@@ -368,6 +367,8 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
             result=await r.disable(id,admin_factory(config['admin'],identity,r),expected_version=value.expected_version)
             with r.db:o.audit(who,'employee.disabled',id,dict(version=result['version']))
             return result
+    from .templates import install as install_templates
+    install_templates(router,state,actor,config)
     from .jobs import install as install_jobs
     install_jobs(router,state,actor,config)
     from .employee_lifecycle import install

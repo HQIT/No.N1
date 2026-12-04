@@ -26,6 +26,12 @@ dios-workitem --help
 
 成员 API 支持主部门和多条 `memberships` 任职关系，源/目标部门与共享引用统一检查。尚缺执行配置时可通过 `POST /api/v1/employee-drafts` 创建待配置档案；该状态没有执行权限。[接口与权限细则](../../docs/design/member-affiliations.md)
 
+## 岗位模板配置
+
+组织管理员通过 `POST /api/v1/job-templates` 创建模板，通过 `PUT /api/v1/job-templates/{id}` 保存新版本。请求包含 `definition`；更新还须提交读取到的 `expected_version` 配置指纹。`GET /api/v1/job-templates/{id}` 返回当前配置与不可变版本历史。部门管理员和只读账号可以查看共享模板，写入限组织管理员。
+
+部署配置可作为初始模板。首次编辑会保留原配置；随后该模板以 No.N1 数据库中的版本为准。备份需包含注册表 SQLite。修改模板不会修改员工快照或授予执行权限。[字段、版本与历史说明](../../docs/design/template-configuration-history.md)
+
 ## 从模板到任务
 
 以下路径为部署示例；`PROFILE_DIGEST` 使用 `dios task profiles` 返回的真实指纹。API 需提供 `profile-precondition >=1,<2` 和 `e2ag-work >=1,<2`。

@@ -96,6 +96,7 @@ class JobCatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(employees),5);self.assertEqual(len({e['principal'] for e in employees}),5)
         self.assertEqual({e['definition']['job_id'] for e in employees},{job['id']})
         self.assertEqual({e['state'] for e in employees},{'draft'})
-        self.config['templates']['assistant']['responsibilities']='Updated template'
+        detail=await self.request('/job-templates/assistant')
+        await self.request('/job-templates/assistant',dict(definition=dict(detail['definition'],responsibilities='Updated template'),expected_version=detail['version']),method='PUT')
         await self.request('/employee-batches',body,expected=409)
         self.assertEqual((await self.request('/state'))['employees'],employees)

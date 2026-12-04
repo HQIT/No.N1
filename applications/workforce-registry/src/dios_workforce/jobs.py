@@ -1,5 +1,4 @@
 """Enterprise job catalog. Job classification never grants execution authority."""
-import hashlib
 from uuid import uuid4
 from fastapi import Depends
 from pydantic import Field
@@ -51,19 +50,16 @@ class Jobs:
         return dict(self.db.execute('SELECT * FROM non1_jobs WHERE id=?',(id,)).fetchone())
 
     def template(self, key, definitions):
-        check(key in definitions,'TEMPLATE_NOT_FOUND')
-        value=dict(definitions[key]); value.setdefault('owner',None)
-        row=self.db.execute('SELECT * FROM non1_template_jobs WHERE template=?',(key,)).fetchone()
-        if row:value['job_id']=row['job_id']
-        return value
+        from .templates import Catalog
+        return Catalog(self.o,definitions).current(key)
 
     def templates(self, definitions):
-        result=[]
-        for key in definitions:
-            value=self.template(key,definitions)
-            row=self.db.execute('SELECT version FROM non1_template_jobs WHERE template=?',(key,)).fetchone()
-            result.append(dict(id=key,version=hashlib.sha256(encoded(value).encode()).hexdigest(),
-                job_id=value.get('job_id'),classification_version=row[0] if row else 0,
+        from .templates import Catalog
+        catalog=Catalog(self.o,definitions);result=[]
+        for key in catalog.keys():
+            record=catalog.view(key);value=record['definition']
+            result.append(dict(id=key,version=record['version'],revision=record['revision'],
+                job_id=value.get('job_id'),classification_version=record['classification_version'],
                 **{f:value[f] for f in ('name','role','responsibilities','capability_refs','knowledge_refs')},work_types=list(value['bindings'])))
         return result
 
@@ -83,9 +79,11 @@ def install(router,state,actor,config):
     async def classify(id:str,value:TemplateJob,who=Depends(actor)):
         async with state(who) as (_,o,access):
             access.require_hierarchy();jobs=Jobs(o)
-            check(id in config['templates'],'TEMPLATE_NOT_FOUND');jobs.check(value.job_id)
-            old=o.db.execute('SELECT version FROM non1_template_jobs WHERE template=?',(id,)).fetchone()
-            check(value.expected_version==(old[0] if old else 0),'TEMPLATE_VERSION_CONFLICT')
+            from .templates import Catalog
+            catalog=Catalog(o,config['templates']);current=catalog.view(id);jobs.check(value.job_id)
+            check(value.expected_version==current['classification_version'],'TEMPLATE_VERSION_CONFLICT')
+            catalog.save(id,dict(current['definition'],job_id=value.job_id),current['version'],who)
+            # Preserve the legacy classification counter even when assigning the same job.
             with o.db:
                 o.db.execute('INSERT OR REPLACE INTO non1_template_jobs VALUES (?,?,?)',(id,value.job_id,value.expected_version+1))
                 o.audit(who,'template.job-assigned',id,value.model_dump())

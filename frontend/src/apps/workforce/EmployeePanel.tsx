@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import Drawer from '../../components/Drawer';
-import JobCatalog, {type Job, type JobTemplate} from './JobCatalog';
+import {type Job, type JobTemplate} from './JobCatalog';
 export type EmployeeDraft={job_id?:string|null;id:string;key:string;name:string;role:string;responsibilities:string;department_id:string|null;expected_outputs:string[];prerequisites:string[];version:number;state:string;deleted_at?:string|null};
 export type Employee={source_template?:{id:string;version:number};id:string;state:string;version:number;draft:number;active:number|null;assignment:{department_id:string;owner_id:string};definition:{job_id?:string|null;name:string;role:string;responsibilities:string;bindings:Record<string,{profile_id:string}>}};
 type Department={id:string;name:string;active:number};
@@ -8,7 +8,6 @@ type Template=JobTemplate;
 type Props={jobs:Job[];manageCatalog:boolean;employees:Employee[];drafts:EmployeeDraft[];departments:Department[];templates:Template[];accounts:string[];admin:boolean;en:boolean;api:<T>(path:string,body?:unknown,method?:string)=>Promise<T>;refresh:()=>Promise<void>;onHistory:(e:Employee)=>void;onRun:(e:Employee,kind:'trial'|'submit')=>void};
 export default function EmployeePanel(p:Props){
  const t=(a:string,b:string)=>p.en?b:a;
- const [view,setView]=useState<'employees'|'jobs'|'templates'>('employees');
  const [jobId,setJobId]=useState('');
  const jobName=(id?:string|null)=>p.jobs.find(j=>j.id===id)?.name||t('未指定岗位','Unassigned job');
  const [form,setForm]=useState<'draft'|'edit'|'bind'|'batch'|'delete'|'trial'|'submit'|null>(null);
@@ -52,8 +51,6 @@ export default function EmployeePanel(p:Props){
  const definition=target&&('definition' in target?target.definition:target);
  const departmentField=<label>{t('所属部门','Department')}<select name="department_id" defaultValue={draftTarget?.department_id||''} required={form!=='draft'}><option value="">{t('选择部门','Choose department')}</option>{p.departments.filter(d=>d.active).map(d=><option value={d.id} key={d.id}>{d.name}</option>)}</select></label>;
  return <>
- <nav className="non1-actions employee-sections" aria-label={t('员工管理分类','Employee management views')}>{(['employees','jobs','templates'] as const).map(x=><button key={x} aria-current={view===x?'page':undefined} className={view===x?'wb-primary':''} onClick={()=>{setView(x);setForm(null);}}>{x==='employees'?t('数字员工','Digital employees'):x==='jobs'?t('岗位','Jobs'):t('岗位模板','Job templates')}</button>)}</nav>
- {view!=='employees'?<JobCatalog kind={view} jobs={p.jobs} templates={p.templates} manage={p.manageCatalog} en={p.en} api={p.api} refresh={p.refresh}/>:<>
  {error&&!form&&<div role="alert" className="non1-error">{error}</div>}
  <div className="non1-actions">{p.admin&&<><button className="wb-primary" onClick={()=>open('draft')}>{t('新建数字员工','New employee')}</button><button onClick={()=>open('batch')}>{t('按模板批量创建','Create from template')}</button></>}<button onClick={()=>setTrash(!trash)}>{trash?t('返回员工','Back to employees'):t('回收站','Recycle bin')}</button></div>
  {notice&&<pre className="employee-outcomes" role="status">{notice}</pre>}
@@ -84,6 +81,5 @@ export default function EmployeePanel(p:Props){
  {form==='edit'&&<p>{t('修改保存为新配置版本；当前启用版本继续服务，新版本通过试运行后发布。','Edits create a new revision. The enabled revision continues serving until the new revision passes a trial and is published.')}</p>}
  </>}
  </fieldset></form></Drawer>}
- </>}
  </>;
 }

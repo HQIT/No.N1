@@ -3,6 +3,8 @@ export const sections = [
   {id:"work",path:"/work",zh:"工作与成果",en:"Work & results",live:true},
   {id:"approvals",path:"/approvals",zh:"审批与复核",en:"Approvals",live:false},
   {id:"employees",path:"/employees",zh:"数字员工",en:"Digital employees",live:true},
+  {id:"jobs",path:"/jobs",zh:"岗位",en:"Jobs",live:true},
+  {id:"templates",path:"/job-templates",zh:"岗位模板",en:"Job templates",live:true},
   {id:"organization",path:"/organization",zh:"组织与成员",en:"Organization & people",live:true},
   {id:"workspaces",path:"/workspaces",zh:"工作空间",en:"Workspaces",live:false},
   {id:"knowledge",path:"/knowledge",zh:"知识与记忆",en:"Knowledge & memory",live:false},
@@ -19,3 +21,5 @@ export function resolveRoute(path:string,hash="") {
   return {path:canonical,replace:canonical!==path};
 }
 export function sectionFor(path:string) {return sections.find(x=>x.path===path);}
+
+export const employeePages = new Set(['employees','jobs','templates']);
