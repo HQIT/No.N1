@@ -1,0 +1,57 @@
+{
+  "result": "PASS",
+  "scope": "No.N1 department-scoped organization and digital employee management",
+  "backend_affected_tests": 14,
+  "cases": [
+    "test_department_access.DepartmentAccessTests.test_creation_requires_department_owner_and_allocated_identity",
+    "test_department_access.DepartmentAccessTests.test_foreign_employee_all_routes_deny_before_upstream",
+    "test_department_access.DepartmentAccessTests.test_invalid_scope_configuration_fails_closed",
+    "test_department_access.DepartmentAccessTests.test_members_and_hierarchy_require_source_and_destination_authority",
+    "test_department_access.DepartmentAccessTests.test_reader_empty_scope_and_both_api_prefixes",
+    "test_department_access.DepartmentAccessTests.test_scoped_admin_lifecycle_still_uses_e2ag",
+    "test_department_access.DepartmentAccessTests.test_state_filters_before_limit_and_counts_same_scope",
+    "test_management.ManagementTests.test_corrupt_artifact_does_not_publish",
+    "test_management.ManagementTests.test_disable_fences_inflight_work_and_foreign_run_is_rejected",
+    "test_management.ManagementTests.test_durable_create_trial_publish_run_and_disable",
+    "test_management.ManagementTests.test_latest_unconfirmed_trial_blocks_publish",
+    "test_management.ManagementTests.test_organization_cycles_versions_ownership_and_authorization",
+    "test_management.ManagementTests.test_versioned_state_projects_real_records_and_retains_authorization",
+    "test_management.NativeManagementTests.test_actual_container_process_session_and_artifact"
+  ],
+  "frontend": {
+    "tests": 15,
+    "build": "PASS",
+    "lint": "PASS"
+  },
+  "browser": {
+    "result": "PASS",
+    "checks": [
+      "department-admin sees only assigned department",
+      "create and deactivate a person in assigned department",
+      "employee form uses visible departments and owners; no identity allocation without account grant",
+      "reader has history access without mutation actions",
+      "overview and work history use the same authorized scope",
+      "temporary test operators removed after verification"
+    ]
+  },
+  "runtime": {
+    "environment": "isolated WSL development environment",
+    "worker": "Docker deterministic process",
+    "e2ag": "real admission, execution/result checks and identity revocation",
+    "customer_data": false
+  },
+  "source_hashes": {
+    "applications/workforce-registry/src/dios_workforce/access.py": "8f7afd8202bb1aa93ce84afe19e026d97f5eb5307912ecb045ee27f2d35205d6",
+    "applications/workforce-registry/src/dios_workforce/service.py": "77b6f2be8140aca7c694598bdaf1235107bdf1f14ffe58851b12a2fdf279df2b",
+    "applications/workforce-registry/src/dios_workforce/organization.py": "5b2d8ceed72cb3939d9fa32bb2b719a2300300b289a4452a57d143102f14b2c0",
+    "applications/workforce-registry/tests/test_department_access.py": "6cd55ee0029424ddd818aae6779135d6deae90f13f4a6c38e5c87e1513ca4b1b",
+    "frontend/src/apps/workforce/WorkforcePage.tsx": "03a49529979497a5060e0b951d6b074987ece9620378850a3fde33773b575a44",
+    "frontend/src/apps/workforce/OrganizationPanel.tsx": "46b8e37c81cdff45bee17e92aff33374f048c360db2eb0b09fe53cdf39f008b0"
+  },
+  "full_contract_regression": "GitHub Actions; local affected-case evidence reused",
+  "remaining": [
+    "enterprise directory and SSO joint validation",
+    "complete OA/HR department and member import",
+    "physical runtime replacement acceptance"
+  ]
+}

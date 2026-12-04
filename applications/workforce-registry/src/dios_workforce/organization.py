@@ -100,8 +100,17 @@ class Organization:
             result.append(dict(e, assignment=a, definition=self.r.revision(e['id'],e['draft'])))
         return result
 
-    def work(self):
-        rows=self.db.execute('SELECT * FROM non1_requests ORDER BY rowid DESC LIMIT 100').fetchall()
+    def work_filter(self, employees):
+        if employees is None:return '', []
+        return ' WHERE employee IN ('+','.join('?' for _ in employees)+')', employees
+
+    def work_count(self, employees=None):
+        where,params=self.work_filter(employees)
+        return self.db.execute('SELECT count(*) FROM non1_requests'+where,params).fetchone()[0]
+
+    def work(self, employees=None):
+        where,params=self.work_filter(employees)
+        rows=self.db.execute('SELECT * FROM non1_requests'+where+' ORDER BY rowid DESC LIMIT 100',params).fetchall()
         result=[]
         for row in rows:
             observation=json.loads(row['observation']) if row['observation'] else {}

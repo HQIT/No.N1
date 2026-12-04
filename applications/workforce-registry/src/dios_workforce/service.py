@@ -13,6 +13,7 @@ from dios_sdk import WorkloadError
 from .cli import Client, Admin, load
 from .registry import Registry, RegistryError, check, encoded, principal, validate
 from .organization import Organization
+from .access import Access, AccessDenied
 
 class Strict(BaseModel):
     model_config=ConfigDict(extra='forbid', strict=True, str_strip_whitespace=True)
@@ -49,7 +50,9 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
     lock=asyncio.Lock()
     operators=config['operators']
     check(operators and all(x['role'] in ('admin','reader') for x in operators),'INVALID_OPERATORS')
+    check(len({x['id'] for x in operators}) == len(operators), 'DUPLICATE_OPERATOR')
     for operator in operators:
+        Access(operator)
         check(len(load(operator['token_file'],private=True).strip())>=32,'OPERATOR_TOKEN_TOO_SHORT')
 
     @app.middleware('http')
@@ -80,6 +83,9 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
                 return operator['id']
         raise HTTPException(401,'AUTHENTICATION_REQUIRED')
 
+    @app.exception_handler(AccessDenied)
+    async def denied(request,exc):return JSONResponse({'error':str(exc)},status_code=403)
+
     @app.exception_handler(RegistryError)
     async def invalid(request,exc):return JSONResponse({'error':str(exc)},status_code=409)
     @app.exception_handler(WorkloadError)
@@ -90,10 +96,10 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
     async def unavailable(request,exc):return JSONResponse({'error':'SERVICE_UNAVAILABLE'},status_code=503)
 
     @asynccontextmanager
-    async def state():
+    async def state(who):
         async with lock:
             r=Registry(config['state_dir'])
-            try:yield r,Organization(r)
+            try:yield r,Organization(r),Access(next(x for x in operators if x['id']==who))
             finally:r.close()
 
     def client(account):
@@ -102,31 +108,51 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
 
     @router.get('/state')
     async def snapshot(who=Depends(actor)):
-        async with state() as (r,o):
+        async with state(who) as (r,o,access):
             used={x['account'] for x in o.rows('assignments')}
-            return dict(organization=config['organization'],actor=who,
-                role=next(x['role'] for x in operators if x['id']==who),
-                departments=o.rows('departments'),members=o.rows('members'),employees=o.employees(),
+            departments=[x for x in o.rows('departments') if access.allows(x['id'])]
+            members=[x for x in o.rows('members') if access.allows(x['department_id'])]
+            visible_departments={x['id'] for x in departments};visible_members={x['id'] for x in members}
+            for department in departments:
+                if department['parent_id'] not in visible_departments:department['parent_id']=None
+                if department['leader_id'] not in visible_members:department['leader_id']=None
+            employees=[x for x in o.employees() if access.allows(x['assignment']['department_id'])]
+            employee_ids=[x['id'] for x in employees]
+            return dict(organization=config['organization'],actor=who,role=access.role,
+                access=dict(department_ids=access.departments,manage_hierarchy=access.manage_hierarchy),
+                departments=departments,members=members,employees=employees,
                 templates=[dict(id=k,name=v['name'],role=v['role']) for k,v in config['templates'].items()],
-                accounts=[k for k in config['accounts'] if k not in used],
-                work=o.work(),work_total=o.db.execute('SELECT count(*) FROM non1_requests').fetchone()[0])
+                accounts=[k for k in access.available_accounts(config['accounts']) if k not in used],
+                work=o.work(employee_ids),work_total=o.work_count(employee_ids))
 
     @router.post('/departments')
     async def department(value:Department,who=Depends(actor)):
-        async with state() as (_,o):return o.save_department(value.model_dump(),who)
+        async with state(who) as (_,o,access):
+            access.require_hierarchy()
+            return o.save_department(value.model_dump(),who)
     @router.put('/departments/{id}')
     async def department_update(id:str,value:Department,who=Depends(actor)):
-        async with state() as (_,o):return o.save_department(value.model_dump(),who,id)
+        async with state(who) as (_,o,access):
+            access.require_hierarchy()
+            return o.save_department(value.model_dump(),who,id)
     @router.post('/members')
     async def member(value:Member,who=Depends(actor)):
-        async with state() as (_,o):return o.save_member(value.model_dump(),who)
+        async with state(who) as (_,o,access):
+            access.require_department(value.department_id)
+            return o.save_member(value.model_dump(),who)
     @router.put('/members/{id}')
     async def member_update(id:str,value:Member,who=Depends(actor)):
-        async with state() as (_,o):return o.save_member(value.model_dump(),who,id)
+        async with state(who) as (_,o,access):
+            access.require_member_write(o,id)
+            access.require_department(value.department_id)
+            return o.save_member(value.model_dump(),who,id)
 
     @router.post('/employees')
     async def employee(value:Employee,who=Depends(actor)):
-        async with state() as (r,o):
+        async with state(who) as (r,o,access):
+            access.require_department(value.department_id)
+            access.require_member(o,value.owner_id)
+            access.require_account(value.account,config['accounts'])
             o.active('departments',value.department_id);o.active('members',value.owner_id)
             check(value.template in config['templates'],'TEMPLATE_NOT_FOUND')
             identity=principal(await client(value.account).identity())
@@ -153,19 +179,22 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
 
     @router.get('/employees/{id}')
     async def employee_detail(id:str,who=Depends(actor)):
-        async with state() as (r,o):
+        async with state(who) as (r,o,access):
+            access.require_employee(o,id)
             o.assignment(id)
             return dict(r.history(id),requests=[dict(x) for x in r.db.execute('SELECT * FROM non1_requests WHERE employee=? ORDER BY rowid',(id,))])
 
     @router.get('/employees/{id}/inputs')
     async def inputs(id:str,who=Depends(actor)):
-        async with state() as (_,o):
+        async with state(who) as (_,o,access):
+            access.require_employee(o,id)
             c=client(o.eligible(id)['account'])
             return await c.inputs()
 
     @router.post('/employees/{id}/trial')
     async def trial(id:str,value:Run,who=Depends(actor)):
-        async with state() as (r,o):
+        async with state(who) as (r,o,access):
+            access.require_employee(o,id)
             a=o.eligible(id);row=r.get(id);check(row['state'] in ('draft','active'),'EMPLOYEE_NOT_ACTIVE')
             c=client(a['account']);definition=r.revision(id,row['draft'])
             await validate(definition,c,json.loads(row['identity']))
@@ -203,11 +232,14 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
 
     @router.get('/employees/{id}/runs/{run_id}')
     async def observed(id:str,run_id:str,who=Depends(actor)):
-        async with state() as (r,o):return await observe(r,o,id,run_id)
+        async with state(who) as (r,o,access):
+            access.require_employee(o,id)
+            return await observe(r,o,id,run_id)
 
     @router.post('/employees/{id}/publish')
     async def publish(id:str,value:Version,who=Depends(actor)):
-        async with state() as (r,o):
+        async with state(who) as (r,o,access):
+            access.require_employee(o,id)
             a=o.eligible(id);row=r.get(id)
             check(row['version']==value.expected_version,'EMPLOYEE_VERSION_CONFLICT')
             trials=r.db.execute("SELECT run_id FROM non1_requests WHERE employee=? AND revision=? AND kind='trial' ORDER BY rowid DESC",(id,row['draft'])).fetchall()
@@ -220,7 +252,8 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
 
     @router.post('/employees/{id}/submit')
     async def submit(id:str,value:Run,who=Depends(actor)):
-        async with state() as (r,o):
+        async with state(who) as (r,o,access):
+            access.require_employee(o,id)
             a=o.eligible(id)
             result=await r.submit(id,value.work_type,value.sample,value.goal,value.key,client(a['account']))
             key='work:'+id+':'+value.key
@@ -232,7 +265,8 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
 
     @router.post('/employees/{id}/disable')
     async def disable(id:str,value:Version,who=Depends(actor)):
-        async with state() as (r,o):
+        async with state(who) as (r,o,access):
+            access.require_employee(o,id)
             o.assignment(id);identity=json.loads(r.get(id)['identity'])
             result=await r.disable(id,admin_factory(config['admin'],identity['scope'],r),expected_version=value.expected_version)
             with r.db:o.audit(who,'employee.disabled',id,dict(version=result['version']))

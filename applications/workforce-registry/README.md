@@ -279,3 +279,7 @@ DIOS_SOURCE=/path/to/DiOS PYTHONPATH=/path/to/DiOS/backend \
 
 
 No.N1 前端可独立构建部署，规范页面为 `/`、`/work`、`/employees`、`/organization`，规范 API 为 `/api/v1`。原 `/api/non1` 保留兼容。总览与工作列表读取注册表中的真实执行记录，显示观测时间，不增加模型调用。[地址契约](../../docs/design/non1-uri-contract.md) · [前端部署](../../frontend/README.md)。
+
+## 部门管理范围
+
+服务操作者可配置 `department_ids` 和 `account_ids`，分别限定部门资源与可分配的执行身份。部门管理员管理范围内成员、数字员工和工作，只读角色可查询同范围历史与成果。部门层级调整由组织管理员执行。配置语义、API 拒绝行为及双部门测试见 [部门权限](../../docs/design/department-access.md)。
