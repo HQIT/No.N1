@@ -30,6 +30,9 @@ def digest(value): return hashlib.sha256(encoded(value).encode()).hexdigest()
 
 
 def definition(value):
+    if isinstance(value, dict):
+        value = dict(value)
+        value.setdefault("owner", None)
     fields = {"name", "role", "responsibilities", "owner", "audience", "capability_refs", "knowledge_refs", "bindings"}
     check(isinstance(value, dict) and set(value) == fields and len(encoded(value).encode()) <= 65536, "INVALID_DEFINITION")
     for key in ("name", "role", "responsibilities", "audience"):

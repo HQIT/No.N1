@@ -32,6 +32,7 @@ class EmployeeLifecycleTests(unittest.IsolatedAsyncioTestCase):
         return e,d
 
     async def test_no_owner_edit_stop_reactivate_and_archive_preserve_history(self):
+        self.config['templates']['assistant'].pop('owner')
         e,d=await self.create();self.assertEqual((await self.request('/state'))['members'],[])
         trial=await self.trial(e);await self.finish()
         active=await self.request('/employees/'+e['id']+'/publish',dict(expected_version=1))
