@@ -12,3 +12,6 @@
 .non1-affiliations{border:1px solid var(--wb-line);border-radius:10px;padding:12px}.non1-affiliation{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:center;padding:8px 0}.non1-affiliation .org-checkbox{display:flex;gap:8px;align-items:center}.non1-affiliation input[type=checkbox]{width:auto}.non1-affiliations legend{padding:0 6px}
 
 .employee-outcomes { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; padding: 1rem; }
+
+.employee-sections { margin-bottom: 1rem; }
+.non1-grid .wb-muted { overflow-wrap: anywhere; }

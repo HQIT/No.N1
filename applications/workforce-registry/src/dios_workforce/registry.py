@@ -34,10 +34,11 @@ def definition(value):
         value = dict(value)
         value.setdefault("owner", None)
     fields = {"name", "role", "responsibilities", "owner", "audience", "capability_refs", "knowledge_refs", "bindings"}
-    check(isinstance(value, dict) and set(value) == fields and len(encoded(value).encode()) <= 65536, "INVALID_DEFINITION")
+    check(isinstance(value, dict) and fields <= set(value) <= fields | {"job_id"} and len(encoded(value).encode()) <= 65536, "INVALID_DEFINITION")
     for key in ("name", "role", "responsibilities", "audience"):
         check(isinstance(value[key], str) and 0 < len(value[key]) <= 2000, "INVALID_DEFINITION")
     check(value["owner"] is None or isinstance(value["owner"], str), "INVALID_DEFINITION")
+    check(value.get("job_id") is None or isinstance(value["job_id"], str) and bool(value["job_id"]), "INVALID_JOB_REFERENCE")
     for key in ("capability_refs", "knowledge_refs"):
         check(isinstance(value[key], list) and len(value[key]) <= 64, "INVALID_REFERENCES")
         for ref in value[key]: identifier(ref)
@@ -136,7 +137,7 @@ class Registry:
         identifier(employee)
         row = self.db.execute("SELECT definition FROM templates WHERE id=? AND version=?", (template_id,template_version)).fetchone()
         check(row is not None, "TEMPLATE_NOT_FOUND")
-        base = json.loads(row[0]); check(isinstance(overrides, dict) and set(overrides) <= set(base), "INVALID_OVERRIDES")
+        base = json.loads(row[0]); check(isinstance(overrides, dict) and set(overrides) <= set(base) | {"job_id"}, "INVALID_OVERRIDES")
         value = definition(dict(base, **overrides))
         previous = self.db.execute("SELECT * FROM employees WHERE id=?", (employee,)).fetchone()
         with self.db:

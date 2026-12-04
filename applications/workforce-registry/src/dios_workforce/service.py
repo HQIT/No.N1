@@ -38,6 +38,7 @@ class Member(Strict):
     active: bool=True
     expected_version: int=Field(default=0,ge=0)
 class EmployeeDraft(Strict):
+    job_id: str|None=None
     key: str=Field(min_length=1,max_length=120,pattern=r"^[a-zA-Z0-9._-]+$")
     name: str=Field(min_length=1,max_length=120)
     role: str=Field(min_length=1,max_length=200)
@@ -48,6 +49,8 @@ class EmployeeDraft(Strict):
     expected_version: int=Field(default=0,ge=0)
 
 class Employee(Strict):
+    job_id: str|None=None
+    template_version: str|None=None
     draft_version: int|None=Field(default=None,ge=1)
     key: str=Field(min_length=1,max_length=120,pattern=r"^[a-zA-Z0-9._-]+$")
     name: str=Field(min_length=1,max_length=120)
@@ -65,6 +68,7 @@ class Run(Strict):
 
 
 def create_app(config, *, client_factory=Client, admin_factory=Admin):
+    from .jobs import Jobs
     app=FastAPI(title='No.N1', docs_url=None, redoc_url=None, openapi_url=None)
     router=APIRouter()
     lock=asyncio.Lock()
@@ -121,6 +125,7 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
             r=Registry(config['state_dir'])
             try:
                 organization=Organization(r)
+                Jobs(organization)
                 root=organization.root(config.get('organization'))
                 if require_initialized:check(root is not None, 'ORGANIZATION_SETUP_REQUIRED')
                 yield r,organization,Access(next(x for x in operators if x['id']==who))
@@ -151,7 +156,7 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
                 employee_drafts=[d for d in o.employee_drafts() if (access.departments is None if d['department_id'] is None else access.allows(d['department_id']))],
                 deleted_departments=[dict(x,parent_id=x['parent_id'] if access.allows(x['parent_id']) else None,leader_id=None) for x in all_departments if x['deleted_at']] if access.manage_hierarchy else [],
                 deleted_members=[x for x in all_members if x['deleted_at']] if access.role=='admin' else [],
-                templates=[dict(id=k,**{f:v[f] for f in ('name','role','responsibilities')}) for k,v in config['templates'].items()],
+                jobs=Jobs(o).all(),templates=Jobs(o).templates(config['templates']),
                 accounts=[k for k in access.available_accounts(config['accounts']) if k not in used],
                 work=o.work(employee_ids),work_total=o.work_count(employee_ids))
 
@@ -218,6 +223,8 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
                 if department is None:access.require_hierarchy()
                 else:access.require_department(department)
             if value.department_id:o.active('departments',value.department_id)
+            if old and 'job_id' not in value.model_fields_set:value=value.model_copy(update={'job_id':old.get('job_id')})
+            Jobs(o).check(value.job_id,old.get('job_id') if old else None)
             return o.save_employee_draft(id,value.model_dump(),who)
 
     @router.post('/employees')
@@ -230,7 +237,9 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
             if value.owner_id:o.active('members',value.owner_id)
             check(value.template in config['templates'],'TEMPLATE_NOT_FOUND')
             id='employee-'+hashlib.sha256(value.key.encode()).hexdigest()[:32]
-            template=dict(config['templates'][value.template])
+            template=Jobs(o).template(value.template,config['templates'])
+            template_digest=hashlib.sha256(encoded(template).encode()).hexdigest()
+            check(value.template_version is None or value.template_version==template_digest,'TEMPLATE_VERSION_CONFLICT')
             prepared=o.employee_draft(id)
             if prepared:
                 check(not prepared['deleted_at'],'EMPLOYEE_DELETED')
@@ -238,13 +247,19 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
                 else:access.require_department(prepared['department_id'])
                 check(value.draft_version==prepared['version'],'EMPLOYEE_VERSION_CONFLICT')
                 check(prepared['department_id'] in (None,value.department_id),'DEPARTMENT_ACCESS_DENIED')
-                template.update(role=prepared['role'],responsibilities=prepared['responsibilities'])
+            job_id=value.job_id if 'job_id' in value.model_fields_set else (prepared.get('job_id') if prepared else template.get('job_id'))
+            Jobs(o).check(job_id)
+            check(not template.get('job_id') or template['job_id']==job_id,'TEMPLATE_JOB_MISMATCH')
+            overrides=dict(name=value.name,owner=value.owner_id,audience=value.department_id,job_id=job_id)
+            if prepared:overrides.update(role=prepared['role'],responsibilities=prepared['responsibilities'])
             identity=principal(await client(value.account).identity())
             tid=value.template+'-'+hashlib.sha256(encoded(template).encode()).hexdigest()[:12]
-            definition=dict(template,name=value.name,owner=value.owner_id,audience=value.department_id)
+            definition=dict(template,**overrides)
             previous=r.db.execute('SELECT * FROM employees WHERE id=?',(id,)).fetchone()
             if previous:
-                check(json.loads(previous['identity'])==identity and r.revision(id,1)==definition,'IDEMPOTENCY_CONFLICT')
+                previous_definition=r.revision(id,1)
+                previous_definition.setdefault('job_id',None)
+                check(json.loads(previous['identity'])==identity and previous_definition==definition,'IDEMPOTENCY_CONFLICT')
                 assigned=r.db.execute('SELECT * FROM non1_assignments WHERE employee=?',(id,)).fetchone()
                 if assigned:
                     check(assigned['account']==value.account and assigned['department_id']==value.department_id and assigned['owner_id']==(value.owner_id or ''),'IDEMPOTENCY_CONFLICT')
@@ -252,7 +267,7 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
             else:
                 check(not r.db.execute('SELECT 1 FROM non1_assignments WHERE account=?',(value.account,)).fetchone(),'ACCOUNT_ALREADY_ASSIGNED')
                 r.template(tid,1,template)
-                r.revise(id,tid,1,dict(name=value.name,owner=value.owner_id,audience=value.department_id),expected_version=0,identity=identity)
+                r.revise(id,tid,1,overrides,expected_version=0,identity=identity)
             # A retry with the same key repairs a crash between registry creation and organization linkage.
             with r.db:
                 r.db.execute('INSERT INTO non1_assignments VALUES (?,?,?,?)',(id,value.department_id,value.owner_id or '',value.account))
@@ -353,6 +368,8 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
             result=await r.disable(id,admin_factory(config['admin'],identity['scope'],r),expected_version=value.expected_version)
             with r.db:o.audit(who,'employee.disabled',id,dict(version=result['version']))
             return result
+    from .jobs import install as install_jobs
+    install_jobs(router,state,actor,config)
     from .employee_lifecycle import install
     install(router, state, actor, client, admin_factory, config, employee)
     app.include_router(router,prefix="/api/v1")

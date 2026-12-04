@@ -8,12 +8,15 @@ from .registry import RegistryError, check, encoded, validate
 from .service import Strict, Employee, Version
 
 class EditEmployee(Strict):
+    job_id: str|None=None
     name: str=Field(min_length=1,max_length=120)
     role: str=Field(min_length=1,max_length=200)
     responsibilities: str=Field(min_length=1,max_length=2000)
     expected_version: int=Field(ge=1)
 
 class Batch(Strict):
+    job_id: str|None=None
+    template_version: str|None=None
     key: str=Field(min_length=1,max_length=100,pattern=r'^[a-zA-Z0-9._-]+$')
     name: str=Field(min_length=1,max_length=100)
     department_id: str
@@ -22,6 +25,7 @@ class Batch(Strict):
 
 
 def install(router,state,actor,client,admin_factory,config,create):
+    from .jobs import Jobs
     def draft_access(o,access,id):
         d=o.employee_draft(id);check(d is not None,'EMPLOYEE_NOT_FOUND')
         if d['department_id'] is None:access.require_hierarchy()
@@ -35,7 +39,10 @@ def install(router,state,actor,client,admin_factory,config,create):
             row=r.get(id);check(row['state'] not in ('deleted','enabling','disabling'),'EMPLOYEE_NOT_EDITABLE')
             source=r.db.execute('SELECT template FROM revisions WHERE employee=? AND revision=?',(id,row['draft'])).fetchone()
             template=json.loads(source[0])
-            overrides=dict(r.revision(id,row['draft']),**value.model_dump(exclude={'expected_version'}))
+            original=r.revision(id,row['draft'])
+            job_id=value.job_id if 'job_id' in value.model_fields_set else original.get('job_id')
+            Jobs(o).check(job_id,original.get('job_id'))
+            overrides=dict(original,**value.model_dump(exclude={'expected_version','job_id'}),job_id=job_id)
             result=r.revise(id,template['id'],template['version'],overrides,expected_version=value.expected_version)
             with r.db:o.audit(who,'employee.edited',id,dict(revision=result['draft']))
             return result
@@ -121,7 +128,13 @@ def install(router,state,actor,client,admin_factory,config,create):
         async with state(who) as (r,o,access):
             access.require_department(value.department_id);o.active('departments',value.department_id)
             for account in value.accounts:access.require_account(account,config['accounts'])
-            check(value.template in config['templates'],'TEMPLATE_NOT_FOUND')
+            template=Jobs(o).template(value.template,config['templates'])
+            digest=hashlib.sha256(encoded(template).encode()).hexdigest()
+            check(value.template_version is None or value.template_version==digest,'TEMPLATE_VERSION_CONFLICT')
+            job_id=value.job_id if 'job_id' in value.model_fields_set else template.get('job_id')
+            Jobs(o).check(job_id)
+            check(not template.get('job_id') or template['job_id']==job_id,'TEMPLATE_JOB_MISMATCH')
+            value=value.model_copy(update={'template_version':digest,'job_id':job_id})
             r.db.execute('CREATE TABLE IF NOT EXISTS non1_employee_batches (key TEXT PRIMARY KEY,request TEXT NOT NULL)')
             request=encoded(value.model_dump());old=r.db.execute('SELECT request FROM non1_employee_batches WHERE key=?',(value.key,)).fetchone()
             check(not old or old[0]==request,'IDEMPOTENCY_CONFLICT')
@@ -130,7 +143,7 @@ def install(router,state,actor,client,admin_factory,config,create):
         for n,account in enumerate(value.accounts,1):
             key='batch-'+hashlib.sha256(encoded([value.key,n]).encode()).hexdigest()
             try:
-                result=await create(Employee(key=key,name=f'{value.name} {n:02}',department_id=value.department_id,template=value.template,account=account),who)
+                result=await create(Employee(key=key,name=f'{value.name} {n:02}',department_id=value.department_id,template=value.template,template_version=value.template_version,job_id=value.job_id,account=account),who)
                 outcomes.append(dict(index=n,employee_id=result['id'],state=result['state'],ok=True))
             except (RegistryError,WorkloadError,OSError,TimeoutError) as exc:
                 outcomes.append(dict(index=n,ok=False,error=str(exc) if isinstance(exc,RegistryError) else getattr(exc,'code','SERVICE_UNAVAILABLE')))

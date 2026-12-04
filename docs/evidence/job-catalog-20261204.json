@@ -1,0 +1,53 @@
+{
+  "result": "PASS",
+  "package": "0.7.5",
+  "backend": {
+    "distinct_tests": 33,
+    "suites": [
+      "test_jobs.JobCatalogTests",
+      "test_employee_lifecycle.EmployeeLifecycleTests",
+      "test_employee_preparation.EmployeePreparationTests",
+      "test_registry",
+      "test_management.ManagementTests",
+      "test_memberships.MembershipTests"
+    ],
+    "final_compatibility_check": "test_jobs.JobCatalogTests.test_retired_job_rejects_new_assignment_keeps_existing"
+  },
+  "frontend": {
+    "tests": 16,
+    "build": "PASS",
+    "lint": "PASS"
+  },
+  "browser": {
+    "environment": "isolated fixture; no customer writes",
+    "actions": [
+      "empty job catalog",
+      "create job in drawer",
+      "classify template",
+      "create five employees for one job",
+      "edit one employee independently",
+      "retire job",
+      "retired job unavailable for new employee",
+      "reader cannot edit jobs/templates",
+      "English and 390px drawer",
+      "navigation current state"
+    ]
+  },
+  "existing_native_evidence": "docs/evidence/employee-lifecycle-20261204.json",
+  "not_qualified": [
+    "DiOS principal administration API/SDK replacement",
+    "customer model and executable-template readiness",
+    "full template editor and template-history UI"
+  ],
+  "source_sha256": {
+    "applications/workforce-registry/src/dios_workforce/jobs.py": "3f48cb2444fbb1247719f1f515a5a0d9c7f620f08e0ee8189d64855fb03efae0",
+    "applications/workforce-registry/src/dios_workforce/service.py": "02d07fd16f8d64c29855ca2267e8bf82c35fa640ae86252da1e7a77ccff28678",
+    "applications/workforce-registry/src/dios_workforce/registry.py": "5f003f40021e7c1878adb3e250cadaedf311abf17d249307c6bb26ef38517447",
+    "applications/workforce-registry/src/dios_workforce/employee_lifecycle.py": "6eca7881ba155a48360401c8470beb2b94b35a7978e4d1395feecb3bbb574658",
+    "applications/workforce-registry/src/dios_workforce/organization.py": "7401cc4c4a7c731b97b65ae44a4461963e0ebf979e3c7b50962db47e34269e63",
+    "applications/workforce-registry/tests/test_jobs.py": "e5a6a19f10e9dc97595f853ba66d640374eaac9bd8b59f70647b8a9b32142e82",
+    "frontend/src/apps/workforce/JobCatalog.tsx": "2982ca44ec2fb7ec9bab196ddc7ec12cef4b60c9789a6d753135a1588915ac5e",
+    "frontend/src/apps/workforce/EmployeePanel.tsx": "3431657f28e4cd9f7a9d7e476dc0d2128f713308e9f8bfc55c5c9228994a8d96",
+    "frontend/src/apps/workforce/WorkforcePage.tsx": "20a98a701c1937d76fe7a769480c3143100ccdcd422c71f542dd2b194f6a53f4"
+  }
+}

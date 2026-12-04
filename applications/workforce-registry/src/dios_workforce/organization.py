@@ -227,7 +227,8 @@ class Organization:
         result=[]
         for a in self.rows('assignments'):
             e=self.r.get(a['employee'])
-            result.append(dict(e, assignment=a, definition=self.r.revision(e['id'],e['draft'])))
+            source=self.db.execute('SELECT template FROM revisions WHERE employee=? AND revision=?',(e['id'],e['draft'])).fetchone()
+            result.append(dict(e, assignment=a, definition=self.r.revision(e['id'],e['draft']),source_template=json.loads(source[0])))
         return result
 
     def work_filter(self, employees):

@@ -4,7 +4,7 @@
 
 从组织和岗位出发，创建数字员工，验证能力，交付工作，复核可追溯成果。No.N1 面向企业协作，使用 [DiOS](https://github.com/HQIT/DiOS) 提供的执行、授权、恢复与证据能力。
 
-[员工生命周期与批量创建](docs/design/employee-lifecycle.md) · [企业初始化](docs/design/enterprise-initialization.md) · [组织与员工](docs/design/non1-management-36-37.md) · [部门权限](docs/design/department-access.md) · [标准互联与集成](docs/design/enterprise-directory-integration.md) · [部署](applications/workforce-registry/README.md) · [WBS 与开发计划](https://github.com/HQIT/No.N1/issues/1)
+[岗位、模板与员工](docs/design/jobs-templates-employees.md) · [员工生命周期与批量创建](docs/design/employee-lifecycle.md) · [企业初始化](docs/design/enterprise-initialization.md) · [组织与员工](docs/design/non1-management-36-37.md) · [部门权限](docs/design/department-access.md) · [标准互联与集成](docs/design/enterprise-directory-integration.md) · [部署](applications/workforce-registry/README.md) · [WBS 与开发计划](https://github.com/HQIT/No.N1/issues/1)
 
 ## 从企业开始
 
@@ -36,11 +36,15 @@ flowchart LR
 
 ## 一个岗位，多名独立员工
 
+岗位定义共同职责与任职要求，岗位模板保存默认配置，数字员工拥有独立身份与工作历史。页面提供“数字员工 / 岗位 / 岗位模板”三个视图，岗位与模板更新不自动改写已有员工。
+
 从同一岗位模板批量创建，例如五名 Java 程序员。每名员工有独立执行身份、会话、任务与成果；可以一起派工，也可以分别编辑、停用和删除。编辑、配置与历史使用右侧抽屉，删除进入回收站，恢复后保持停用。
 
 ```mermaid
 flowchart LR
- T[Java 程序员模板] --> A[程序员 01]
+ J[岗位：Java 程序员] -->|适用岗位| T[岗位模板：Java 开发配置]
+ J -->|任职| A
+ T --> A[程序员 01]
  T --> B[程序员 02]
  T --> C[程序员 03]
  T --> D[程序员 04]
@@ -92,12 +96,12 @@ npm run build
 
 前端产物为 `frontend/dist`，站点根路径 `/`；`/organization`、`/employees` 和 `/work` 分别提供组织、员工和工作入口。反向代理示例见 [nginx 配置](deploy/non1/nginx.conf)。管理服务使用独立配置、数据库和凭据，启动参数及模板示例见 [服务说明](applications/workforce-registry/README.md)。
 
-当前管理员使用预置身份，DiOS 公共管理 CLI 承担受信管理桥接；远程管理桥接、真实企业目录与 SSO 联验仍是开放项。当前目录桥接已覆盖已知资源的 SCIM 生命周期与权限映射，完整 HR 部门导入需要目标系统适配。
+当前管理员使用预置身份。运行链路使用 DiOS SDK；员工启停仍通过 DiOS 公共管理 CLI，替换为主体管理 API/SDK 的契约缺口见[边界说明](docs/design/jobs-templates-employees.md#仓库和治理边界)。真实企业目录与 SSO 联验仍是开放项。当前目录桥接已覆盖已知资源的 SCIM 生命周期与权限映射，完整 HR 部门导入需要目标系统适配。
 
 ## 验证与计划
 
 [GitHub Issues](https://github.com/HQIT/No.N1/issues/1) 统一管理 WBS、执行顺序、依赖与验收。当前管理交互及删除恢复见 [#7](https://github.com/HQIT/No.N1/issues/7)，登录见 [#8](https://github.com/HQIT/No.N1/issues/8)，标准目录互联见 [#9](https://github.com/HQIT/No.N1/issues/9)。[抽屉与删除契约](docs/design/management-interactions.md)。
 
-跨仓库 CI 固定 [DiOS 契约版本](contracts/dios.lock.json)，验证员工生命周期、WorkItem、E2AG 撤权及目录同步。本轮部门权限及管理流程 14 项通过，含真实 Docker 执行；前端 15 项测试、构建、Lint 与浏览器路径通过。[验证证据](docs/design/evidence/department-access-20261204.json)。完整员工/WorkItem 回归由契约 CI 执行，目录桥接沿用既有 42 项验证。真实业务验收、企业 SSO 及外部目录连通性分别记录在任务中。
+跨仓库 CI 固定 [DiOS 契约版本](contracts/dios.lock.json)，验证员工生命周期、WorkItem、E2AG 撤权及目录同步。岗位、模板和员工边界的 33 项后端回归、16 项前端测试、构建、Lint 与浏览器路径通过，[验证证据](docs/evidence/job-catalog-20261204.json)。既有原生五进程/E2AG 和目录桥接证据沿用；真实业务、SSO、外部目录及主体管理 API/SDK 替换分别在原任务中验收。
 
 [组织与身份 #2](https://github.com/HQIT/No.N1/issues/2) · [数字员工 #3](https://github.com/HQIT/No.N1/issues/3) · [WorkItem #4](https://github.com/HQIT/No.N1/issues/4) · [运营 #5](https://github.com/HQIT/No.N1/issues/5)
