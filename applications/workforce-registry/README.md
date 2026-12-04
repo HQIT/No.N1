@@ -10,12 +10,18 @@ No.N1 定位为“企业的第 N+1 个部门”，提供客户无关的数字员
 
 ```bash
 pip wheel --no-deps sdk/python applications/workforce-registry -w workspace/workforce-dist
-pip install workspace/workforce-dist/dios_sdk-0.1.22-py3-none-any.whl workspace/workforce-dist/dios_workforce_registry-0.7.1-py3-none-any.whl
+pip install workspace/workforce-dist/dios_sdk-0.1.22-py3-none-any.whl workspace/workforce-dist/dios_workforce_registry-0.7.2-py3-none-any.whl
 dios-workforce --help
 dios-workitem --help
 ```
 
 运行前由 DiOS 管理员预置每名员工独占的主体、凭据和 E2AG 策略。专用主体由员工生命周期管理，须与目录桥接包的受管人员集合分开；一个主体只有一个生命周期写入方。员工凭据需拥有相应 profile 的 `run.submit` 和 `run.read` 权限。知识/能力引用属于业务配置，执行授权仍由 DiOS 决定。
+
+## 初始化企业
+
+一个实例服务一家企业。新安装使用空状态目录，管理 API 配置中的 `organization` 留空或省略；管理员认证后在页面填写企业名称完成初始化。已有非空配置首次导入，保留所有既有数据；企业改名通过“企业设置”维护。产品不提供多租户及组织切换。
+
+`PUT /api/v1/organization` 接收 `{ "name": "企业名称", "expected_version": 0 }`；修改时传当前版本。未初始化前业务管理操作返回 `ORGANIZATION_SETUP_REQUIRED`。初始化不会授予 DiOS 执行权限。[完整安装边界与契约](../../docs/design/enterprise-initialization.md)
 
 ## 从模板到任务
 

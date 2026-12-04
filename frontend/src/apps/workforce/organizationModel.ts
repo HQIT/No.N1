@@ -1,5 +1,5 @@
-export type Department = {id:string;name:string;parent_id:string|null;leader_id:string|null;active:number;version:number};
-export type Member = {id:string;name:string;department_id:string;active:number;version:number};
+export type Department = {deleted_at?:string|null;id:string;name:string;parent_id:string|null;leader_id:string|null;active:number;version:number};
+export type Member = {deleted_at?:string|null;id:string;name:string;department_id:string;active:number;version:number};
 export function descendants(departments:Department[],id:string):Set<string> {
   const result=new Set([id]);let changed=true;
   while(changed){changed=false;for(const d of departments)if(d.parent_id&&result.has(d.parent_id)&&!result.has(d.id)){result.add(d.id);changed=true;}}

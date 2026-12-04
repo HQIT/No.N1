@@ -8,6 +8,9 @@ class Organization:
         self.r = registry
         self.db = registry.db
         self.db.executescript("""
+        CREATE TABLE IF NOT EXISTS non1_organization (
+          singleton INTEGER PRIMARY KEY CHECK(singleton=1), id TEXT NOT NULL UNIQUE,
+          name TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1);
         CREATE TABLE IF NOT EXISTS non1_departments (
           id TEXT PRIMARY KEY, name TEXT NOT NULL, parent_id TEXT, leader_id TEXT,
           active INTEGER NOT NULL DEFAULT 1, version INTEGER NOT NULL DEFAULT 1);
@@ -24,6 +27,42 @@ class Organization:
           resource TEXT NOT NULL, detail TEXT NOT NULL, at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
         """)
 
+        # Additive migration preserves existing IDs, assignments and audit history.
+        for table in ('departments', 'members'):
+            name = 'non1_' + table
+            if 'deleted_at' not in {r[1] for r in self.db.execute('PRAGMA table_info(' + name + ')')}:
+                self.db.execute('ALTER TABLE ' + name + ' ADD COLUMN deleted_at TEXT')
+        self.db.commit()
+
+    def root(self, configured_name=None):
+        # Explicit deployment configuration imports once; an empty installation stays unset.
+        if configured_name and configured_name.strip():
+            with self.db:
+                cursor = self.db.execute(
+                    'INSERT OR IGNORE INTO non1_organization(singleton,id,name) VALUES (1,?,?)',
+                    ('org-'+uuid4().hex, configured_name.strip()))
+                if cursor.rowcount:
+                    self.audit('deployment', 'organization.initialized', self.root()['id'],
+                               dict(source='deployment-config'))
+        row = self.db.execute('SELECT id,name,version FROM non1_organization WHERE singleton=1').fetchone()
+        return dict(row) if row else None
+
+    def save_root(self, name, expected_version, actor):
+        # One database row and one write transaction prevent two initializers from winning.
+        with self.db:
+            self.db.execute('BEGIN IMMEDIATE')
+            old = self.root()
+            check(expected_version == (old['version'] if old else 0), 'ORGANIZATION_VERSION_CONFLICT')
+            if old:
+                self.db.execute('UPDATE non1_organization SET name=?,version=version+1 WHERE singleton=1', (name,))
+            else:
+                self.db.execute('INSERT INTO non1_organization(singleton,id,name) VALUES (1,?,?)',
+                                ('org-'+uuid4().hex, name))
+            result = self.root()
+            self.audit(actor, 'organization.updated' if old else 'organization.initialized', result['id'],
+                       dict(name=name, expected_version=expected_version))
+        return result
+
     def audit(self, actor, action, resource, detail):
         self.db.execute('INSERT INTO non1_audit(actor,action,resource,detail) VALUES (?,?,?,?)',
                         (actor, action, resource, encoded(detail)))
@@ -39,7 +78,7 @@ class Organization:
         return dict(row)
 
     def active(self, table, id):
-        row=self.get(table,id);check(row['active'], 'ORGANIZATION_OBJECT_INACTIVE');return row
+        row=self.get(table,id);check(not row['deleted_at'], 'ORGANIZATION_OBJECT_DELETED');check(row['active'], 'ORGANIZATION_OBJECT_INACTIVE');return row
 
     def assignment(self, employee):
         row=self.db.execute('SELECT * FROM non1_assignments WHERE employee=?',(employee,)).fetchone()
@@ -62,6 +101,7 @@ class Organization:
         with self.db:
             if id:
                 old=self.get('departments',id)
+                check(not old['deleted_at'],'ORGANIZATION_OBJECT_DELETED')
                 check(old['version']==value['expected_version'],'ORGANIZATION_VERSION_CONFLICT')
                 if not value['active']:
                     for table,field in [('departments','parent_id'),('members','department_id')]:
@@ -81,6 +121,7 @@ class Organization:
         with self.db:
             if id:
                 old=self.get('members',id)
+                check(not old['deleted_at'],'ORGANIZATION_OBJECT_DELETED')
                 check(old['version']==value['expected_version'],'ORGANIZATION_VERSION_CONFLICT')
                 if not value['active']:
                     check(not self.db.execute("SELECT 1 FROM non1_assignments a JOIN employees e ON e.id=a.employee WHERE a.owner_id=? AND e.state!='disabled'",(id,)).fetchone(),'OWNER_IN_USE')
@@ -92,6 +133,37 @@ class Organization:
                 self.db.execute('INSERT INTO non1_members(id,name,department_id,active) VALUES (?,?,?,?)',(id,value['name'],value['department_id'],value['active']))
             self.audit(actor,'member.saved',id,value)
         return self.get('members',id)
+
+    def delete(self, table, id, version, actor):
+        check(table in ('departments', 'members'), 'INVALID_COLLECTION')
+        with self.db:
+            row = self.get(table, id)
+            check(row['version'] == version, 'ORGANIZATION_VERSION_CONFLICT')
+            check(not row['deleted_at'], 'ORGANIZATION_OBJECT_DELETED')
+            if table == 'departments':
+                for child, field in [('departments', 'parent_id'), ('members', 'department_id')]:
+                    check(not self.db.execute('SELECT 1 FROM non1_' + child + ' WHERE ' + field + '=? AND deleted_at IS NULL', (id,)).fetchone(), 'DEPARTMENT_DELETE_REFERENCED')
+                check(not self.db.execute('SELECT 1 FROM non1_assignments WHERE department_id=?', (id,)).fetchone(), 'DEPARTMENT_DELETE_REFERENCED')
+            else:
+                check(not self.db.execute('SELECT 1 FROM non1_assignments WHERE owner_id=?', (id,)).fetchone(), 'MEMBER_DELETE_REFERENCED')
+                check(not self.db.execute('SELECT 1 FROM non1_departments WHERE leader_id=? AND deleted_at IS NULL', (id,)).fetchone(), 'MEMBER_DELETE_REFERENCED')
+            self.db.execute('UPDATE non1_' + table + ' SET deleted_at=CURRENT_TIMESTAMP,active=0,version=version+1 WHERE id=?', (id,))
+            self.audit(actor, table + '.deleted', id, dict(expected_version=version))
+        return self.get(table, id)
+
+    def restore(self, table, id, version, actor):
+        check(table in ('departments', 'members'), 'INVALID_COLLECTION')
+        with self.db:
+            row = self.get(table, id)
+            check(row['version'] == version, 'ORGANIZATION_VERSION_CONFLICT')
+            check(bool(row['deleted_at']), 'ORGANIZATION_OBJECT_NOT_DELETED')
+            parent = row['parent_id'] if table == 'departments' else row['department_id']
+            if parent:self.active('departments', parent)
+            # Restore as inactive; enabling and any execution authority stay explicit.
+            extra = ',leader_id=NULL' if table == 'departments' else ''
+            self.db.execute('UPDATE non1_' + table + ' SET deleted_at=NULL,active=0,version=version+1' + extra + ' WHERE id=?', (id,))
+            self.audit(actor, table + '.restored', id, dict(expected_version=version))
+        return self.get(table, id)
 
     def employees(self):
         result=[]

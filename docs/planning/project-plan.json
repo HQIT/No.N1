@@ -2,340 +2,82 @@
   "title": "No.N1 数字员工服务平台",
   "repository": "HQIT/No.N1",
   "architecture": "Infrastructure > DiOS > No.N1 > customer applications",
-  "packages": [
-    {
-      "id": "S01",
-      "title": "组织与数字员工服务",
-      "stage": "P2",
-      "layer": "L2 服务",
-      "children": [
-        "S01-1",
-        "S01-2"
-      ],
-      "kind": "工作包",
-      "priority": "高",
-      "product_scope": "coordination-package",
-      "repository": "HQIT/No.N1",
-      "issue_url": "https://github.com/HQIT/No.N1/issues/1"
-    }
-  ],
-  "tasks": [
+  "source_of_truth": "https://github.com/HQIT/No.N1/issues/1",
+  "work_packages": [
     {
       "id": "S01-1",
-      "pkg": "S01",
-      "stage": "P2",
-      "layer": "跨产品契约",
-      "title": "建设单企业组织、岗位、用户与 SSO",
-      "scope": [
-        "可信身份源/OIDC 接入、主体映射、代理链与凭据生命周期，归 #33/#35",
-        "资源策略与对象权限的能力接口，归 #38",
-        "上层交付另行追踪：组织、部门、岗位、成员与业务角色；归独立业务平台"
-      ],
-      "accept": [
-        "可信发行方、受众、主体及受控代理验证通过 #33/#35",
-        "身份停用和撤销传播至实际能力边界；组织模型由外部系统拥有"
-      ],
-      "deps": [
-        "F02-1",
-        "K02-2",
-        "K03-1"
-      ],
-      "priority": "高",
-      "product_scope": "split-delivery",
-      "dios_scope": [
-        "可信身份源/OIDC 接入、主体映射、代理链与凭据生命周期，归 #33/#35",
-        "资源策略与对象权限的能力接口，归 #38"
-      ],
-      "application_scope": [
-        "组织、部门、岗位、成员与业务角色；归独立业务平台"
-      ],
-      "application_deps": [
-        "F02-1",
-        "K02-2",
-        "K03-1"
-      ],
-      "application_accept": [
-        "双部门权限矩阵在服务 API 上验证",
-        "SSO 用户与服务代理身份可追溯",
-        "停用/撤销同步至执行边界，组织语义不进入内核"
-      ],
-      "closure_work_items": [],
-      "closure_work_item_refs": [
-        "K03-1.01",
-        "K03-1.02",
-        "K03-1.03",
-        "K03-3.01",
-        "K03-3.02",
-        "S02-1.02"
-      ],
-      "application_progress": {
-        "state": "in_progress",
-        "completed_slice": "complete snapshot mapping and online managed-identity lifecycle synchronization",
-        "evidence": [
-          "docs/design/directory-mapping-36.md",
-          "docs/design/evidence/directory-mapping-36-20261128.json",
-          "docs/design/evidence/directory-lifecycle-36-20261128.json",
-          "docs/design/non1-management-36-37.md",
-          "docs/design/evidence/non1-management-36-37-20261204.json",
-          "docs/design/non1-uri-contract.md",
-          "docs/design/evidence/non1-navigation-20261204.json"
-        ],
-        "package": "applications/directory-bridge",
-        "verification": {
-          "passed": 42,
-          "skipped": 0,
-          "execution": "installed 0.2.0 wheel; loopback SCIM HTTP; real sync and administration CLI/API/E2AG; isolated SQLite; deterministic Worker adapter"
-        },
-        "remaining": [
-          "enterprise directory compatibility, SSO and service delegation joint acceptance",
-          "directory discovery/new identity provisioning and managed-scope handover when a source is selected"
-        ],
-        "scope_note": "Independent upper platform preparation within original #36 scope; original dependency and final acceptance gates retained; not counted in 79 core capability items.",
-        "completed_slices": [
-          "complete snapshot mapping through trusted identity CLI/E2AG",
-          "online SCIM known-resource GET/ETag, durable publish outbox and recovery",
-          "No.N1 department hierarchy and human owners with reference/version guards"
-        ],
-        "source_dependency": "Real enterprise directory and SSO joint verification deferred by user on 2026-11-28; retain endpoint, reader authority and IdP mapping dependencies.",
-        "management_delivery": {
-          "state": "completed",
-          "package": "dios-workforce-registry==0.7.0",
-          "backend_unique_passed": 45,
-          "frontend_model_passed": 9,
-          "native_worker": "PASS",
-          "browser": "PASS",
-          "scope": "single organization admin/reader, pre-provisioned dedicated execution identities"
-        },
-        "navigation_delivery": {
-          "state": "completed",
-          "scope": "independent No.N1 root deployment, canonical URI contract, unified navigation and real employee/execution projections; explicit stubs retained",
-          "backend_tests": 6,
-          "route_tests": 3,
-          "browser": "PASS"
-        }
-      },
-      "status": "In Progress",
-      "repository": "HQIT/No.N1",
       "issue_url": "https://github.com/HQIT/No.N1/issues/2"
     },
     {
       "id": "S01-2",
-      "pkg": "S01",
-      "stage": "P2",
-      "layer": "外部业务应用",
-      "title": "建设数字员工档案、岗位模板与基础发布",
-      "scope": [
-        "长期身份、岗位、职责、负责人、服务对象、能力/知识引用",
-        "员工模板与实例覆盖，员工→多 Agent/Deployment 映射",
-        "提供配置、测试、发布、停用和历史",
-        "员工按工作类型绑定 Agent 实现/端点与能力要求，切换实现走授权和兼容检查"
-      ],
-      "accept": [
-        "容器或 Runtime 更换后员工身份与历史连续",
-        "不同岗位共享技能且权限独立",
-        "停用员工后阻止新任务与受限调用",
-        "跨实现切换保留员工身份与业务历史；不支持的能力不会静默降级"
-      ],
-      "deps": [
-        "S01-1",
-        "K02-1",
-        "K03-3",
-        "K01-5"
-      ],
-      "priority": "高",
-      "product_scope": "external-application",
-      "application_scope": [
-        "长期身份、岗位、职责、负责人、服务对象、能力/知识引用",
-        "员工模板与实例覆盖，员工→多 Agent/Deployment 映射",
-        "提供配置、测试、发布、停用和历史",
-        "员工按工作类型绑定 Agent 实现/端点与能力要求，切换实现走授权和兼容检查"
-      ],
-      "dios_scope": [],
-      "status": "In Progress",
-      "engineering_start_contracts": [
-        "K02-1",
-        "K03-1.01",
-        "K03-3.01",
-        "K01-5.02",
-        "A01-1.01"
-      ],
-      "application_progress": {
-        "state": "in_progress",
-        "package": "applications/workforce-registry",
-        "completed_slices": [
-          "immutable templates and employee revision history",
-          "compatible publication and durable task association",
-          "employee disable through E2AG revocation",
-          "No.N1 real web creation, trial-gated publication, governed work and retained disable history"
-        ],
-        "evidence": [
-          "docs/design/workforce-registry-37.md",
-          "docs/design/evidence/workforce-registry-37-20261128.json",
-          "docs/design/non1-management-36-37.md",
-          "docs/design/evidence/non1-management-36-37-20261204.json",
-          "docs/design/non1-uri-contract.md",
-          "docs/design/evidence/non1-navigation-20261204.json"
-        ],
-        "verification": {
-          "passed": 46,
-          "skipped": 0,
-          "execution": "installed independent 0.1.0 wheel; actual HTTP middleware/API, Worker with deterministic adapter, E2AG and admin subprocess; isolated SQLite"
-        },
-        "remaining": [
-          "physical Runtime replacement preserving identity and history",
-          "live cross-Harness switch qualification",
-          "enterprise SSO, fine-grained business roles and service delegation joint acceptance"
-        ],
-        "scope_note": "Original four acceptance requirements and dependencies retained. Local engineering consumes verified contracts with synthetic dedicated principals; external directory is deferred. Independent application slices do not increment 79 core items.",
-        "management_delivery": {
-          "state": "completed",
-          "package": "dios-workforce-registry==0.7.0",
-          "backend_unique_passed": 45,
-          "frontend_model_passed": 9,
-          "native_worker": "PASS",
-          "browser": "PASS",
-          "scope": "single organization admin/reader, pre-provisioned dedicated execution identities"
-        },
-        "navigation_delivery": {
-          "state": "completed",
-          "scope": "independent No.N1 root deployment, canonical URI contract, unified navigation and real employee/execution projections; explicit stubs retained",
-          "backend_tests": 6,
-          "route_tests": 3,
-          "browser": "PASS"
-        }
-      },
-      "repository": "HQIT/No.N1",
       "issue_url": "https://github.com/HQIT/No.N1/issues/3"
     },
     {
       "id": "S02-3",
-      "pkg": "S02",
-      "stage": "P2",
-      "layer": "外部业务应用",
-      "title": "建设 WorkItem、人机协作与审批待办",
-      "scope": [
-        "工作分派、时限、上下级汇总、并行协作、复核和业务关闭",
-        "映射多个 Run，支持事件/人工/定时触发、接管及升级",
-        "审批待办与内核审批门禁对接；明确重试和补偿",
-        "处理异步远端任务、ACP 多轮会话、外部审批请求和取消待确认；保留人工接管",
-        "长期后台工作使用稳定 WorkItem/Scope 关联，不按定时触发新建聊天；结果待验证和人工复核有归属"
-      ],
-      "accept": [
-        "Run 完成不自动等于业务验收通过",
-        "上级→多岗位→汇总复核可闭环",
-        "失败、人工接管、重复事件和审批撤销都有可追踪结果",
-        "多实现协作的重试、补偿和审批关联不丢失，WorkItem 关闭遵循业务复核",
-        "重复触发、技术重试、人工验证和业务关闭保持独立；默认无外部消息发送"
-      ],
-      "deps": [
-        "F03-2",
-        "K01-2",
-        "S01-2",
-        "S02-1"
-      ],
-      "priority": "高",
-      "product_scope": "external-application",
-      "application_scope": [
-        "工作分派、时限、上下级汇总、并行协作、复核和业务关闭",
-        "映射多个 Run，支持事件/人工/定时触发、接管及升级",
-        "审批待办与内核审批门禁对接；明确重试和补偿",
-        "处理异步远端任务、ACP 多轮会话、外部审批请求和取消待确认；保留人工接管",
-        "长期后台工作使用稳定 WorkItem/Scope 关联，不按定时触发新建聊天；结果待验证和人工复核有归属"
-      ],
-      "dios_scope": [],
-      "dependency_gates": {
-        "F03-2": {
-          "work_items": [
-            "F03-2.01"
-          ],
-          "purpose": "#29 通用契约及本期参考资格已完成；应用业务断言由 #59/#60 独立验收，不反向阻塞底座结项。"
-        }
-      },
-      "status": "Done",
-      "engineering_start_contracts": [
-        "F03-2.01",
-        "K01-2.01",
-        "S02-1.01",
-        "S01-2"
-      ],
-      "application_progress": {
-        "state": "engineering_complete",
-        "package": "applications/workforce-registry",
-        "completed_slices": [
-          "create, pin employee publication, associate Run/artifacts and explicitly confirm or reject",
-          "returned WorkItem rework rounds, distinct Run/Work authorization, archived evidence/decisions and legacy pending-task upgrade",
-          "fixed multi-role children, separate employee execution and live-authorized parent aggregate review",
-          "durable human takeover, confirmed cancellation, governed handback and runtime approval linkage including invalidation",
-          "explicit independent compensating WorkItem, source effect reconciliation fence, E2AG approval and live-evidence human closure; isolated JSONL/ACP A04/A05 joint acceptance"
-        ],
-        "engineering_acceptance": {
-          "A01": "passed",
-          "A02": "passed",
-          "A03": "passed",
-          "A04": "passed",
-          "A05": "passed"
-        },
-        "evidence": [
-          "docs/design/workitem-40.md",
-          "docs/design/evidence/workitem-40-20261128.json",
-          "docs/design/evidence/workitem-rework-40-20261128.json",
-          "docs/design/evidence/workitem-upgrade-fence-40-20261128.json",
-          "docs/design/evidence/workitem-groups-40-20261128.json",
-          "docs/design/evidence/workitem-group-upgrade-fence-40-20261128.json",
-          "docs/design/evidence/workitem-interventions-40-20261128.json",
-          "docs/design/evidence/workitem-intervention-upgrade-fence-40-20261128.json",
-          "docs/design/evidence/workitem-closure-40-20261128.json",
-          "docs/design/evidence/workitem-compensation-upgrade-fence-40-20261128.json"
-        ],
-        "verification": {
-          "passed": 39,
-          "workitem_scenarios": 28,
-          "skipped": 0,
-          "execution": "installed application 0.6.0 and unchanged SDK 0.1.22; actual HTTP/API, Worker and E2AG; isolated native JSONL/ACP processes with 2 Runs/3 attempts; explicit approval and compensation review; old 0.5.0 binary fenced; previous SDK 12-test evidence reused"
-        },
-        "remaining": [
-          "用户业务接受单独记录；工程任务结项，不再作为 #29 前置"
-        ],
-        "scope_note": "Original five criteria and dependencies retained. A01-A05 engineering verified within documented synthetic fixture conditions; user business acceptance separate. No core WBS count change. Live directory/SSO and physical validation deferred.",
-        "product_acceptance": "pending"
-      },
-      "repository": "HQIT/No.N1",
       "issue_url": "https://github.com/HQIT/No.N1/issues/4"
     },
     {
       "id": "S03-3",
-      "pkg": "S03",
-      "stage": "P3",
-      "layer": "外部业务应用",
-      "title": "建设数字员工质量、成本与服务运营视图",
-      "scope": [
-        "业务完成率、时效、接管率、满意度与质量评价",
-        "按员工、岗位、部门归因成本与用量",
-        "服务目录、SLA、异常告警和运营权限",
-        "用量区分实测、供应方报告、估算与未知，质量按 Agent/端点版本归因"
-      ],
-      "accept": [
-        "业务指标与原始 Run/用量有可追溯映射",
-        "主管可识别异常和人工接管需求",
-        "指标口径、数据权限及汇总准确性有验收样例",
-        "远端缺失成本与审计不计为零；SLA 分离平台与外部依赖"
-      ],
-      "deps": [
-        "S02-3",
-        "K04-3"
-      ],
-      "priority": "高",
-      "product_scope": "external-application",
-      "application_scope": [
-        "业务完成率、时效、接管率、满意度与质量评价",
-        "按员工、岗位、部门归因成本与用量",
-        "服务目录、SLA、异常告警和运营权限",
-        "用量区分实测、供应方报告、估算与未知，质量按 Agent/端点版本归因"
-      ],
-      "dios_scope": [],
-      "repository": "HQIT/No.N1",
       "issue_url": "https://github.com/HQIT/No.N1/issues/5"
     }
   ],
-  "dependencies": "DiOS supplies public SDK/API and trusted administration CLI; core WBS remains in HQIT/DiOS"
+  "work_items": [
+    {
+      "id": "N1-ORG-01",
+      "issue_url": "https://github.com/HQIT/No.N1/issues/7",
+      "parent_issue_url": "https://github.com/HQIT/No.N1/issues/2"
+    },
+    {
+      "id": "N1-ID-01",
+      "issue_url": "https://github.com/HQIT/No.N1/issues/8",
+      "parent_issue_url": "https://github.com/HQIT/No.N1/issues/2"
+    },
+    {
+      "id": "N1-DIR-01",
+      "issue_url": "https://github.com/HQIT/No.N1/issues/9",
+      "parent_issue_url": "https://github.com/HQIT/No.N1/issues/2"
+    },
+    {
+      "id": "N1-ORG-02",
+      "issue_url": "https://github.com/HQIT/No.N1/issues/10",
+      "parent_issue_url": "https://github.com/HQIT/No.N1/issues/2"
+    },
+    {
+      "id": "N1-ID-03",
+      "issue_url": "https://github.com/HQIT/No.N1/issues/11",
+      "parent_issue_url": "https://github.com/HQIT/No.N1/issues/2"
+    },
+    {
+      "id": "N1-EMP-01",
+      "issue_url": "https://github.com/HQIT/No.N1/issues/12",
+      "parent_issue_url": "https://github.com/HQIT/No.N1/issues/3"
+    },
+    {
+      "id": "N1-EMP-02",
+      "issue_url": "https://github.com/HQIT/No.N1/issues/13",
+      "parent_issue_url": "https://github.com/HQIT/No.N1/issues/3"
+    },
+    {
+      "id": "N1-WORK-01",
+      "issue_url": "https://github.com/HQIT/No.N1/issues/14",
+      "parent_issue_url": "https://github.com/HQIT/No.N1/issues/1"
+    },
+    {
+      "id": "N1-APPROVAL-01",
+      "issue_url": "https://github.com/HQIT/No.N1/issues/15",
+      "parent_issue_url": "https://github.com/HQIT/No.N1/issues/1"
+    },
+    {
+      "id": "N1-OPS-01",
+      "issue_url": "https://github.com/HQIT/No.N1/issues/16",
+      "parent_issue_url": "https://github.com/HQIT/No.N1/issues/5"
+    },
+    {
+      "id": "N1-ORG-03",
+      "issue_url": "https://github.com/HQIT/No.N1/issues/17",
+      "parent_issue_url": "https://github.com/HQIT/No.N1/issues/2"
+    }
+  ],
+  "policy": "状态、顺序、依赖与证据在 GitHub Issues 维护；此文件仅为稳定链接索引。",
+  "deployment_model": "one enterprise root per installation; no multi-tenancy or organization switching"
 }
