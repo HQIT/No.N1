@@ -1,3 +1,5 @@
+import PageActions from './PageActions';
+import EmptyState from '../../components/EmptyState';
 import {useState} from 'react';
 import Drawer from '../../components/Drawer';
 import DetailTabs from '../../components/DetailTabs';
@@ -27,11 +29,11 @@ export default function TemplatePanel(p:Props){
   const history=await p.api<Detail>(`/job-templates/${encodeURIComponent(value.id)}`);await p.refresh();show(history);setTab('history');
  }catch(e){const code=e instanceof Error?e.message:String(e);setError(errors[code]||code);}finally{setBusy(false);}}
  const selected=detail?.revisions.find(r=>r.revision===revision);const previous=detail?.revisions.find(r=>r.revision===revision-1);
- return <><p className="wb-muted">{t('模板提供创建默认值。保存会生成独立版本，已有员工继续使用自己的配置快照。','Templates provide creation defaults. Saving creates a new version; existing employees retain their own configuration snapshots.')}</p>
- {p.manage&&<button className="wb-primary" onClick={()=>{setError('');show({id:'template-'+crypto.randomUUID(),version:'',revision:0,definition:{...blank},revisions:[]},true);}}>{t('新建岗位模板','New job template')}</button>}
+ return <>
+ <PageActions>{p.manage&&<button className="wb-primary" onClick={()=>{setError('');show({id:'template-'+crypto.randomUUID(),version:'',revision:0,definition:{...blank},revisions:[]},true);}}>{t('新建岗位模板','New job template')}</button>}</PageActions>
  {error&&!detail&&<p role="alert" className="non1-error">{error}</p>}
  <div className="non1-grid">{p.templates.map(x=><article className="wb-card" key={x.id}><h2>{x.name}</h2><p>{p.jobs.find(j=>j.id===x.job_id)?.name||t('未分类','Unclassified')}</p><p>{x.responsibilities}</p><p>{t('工作类型：','Work types: ')}{x.work_types.join(' · ')}</p><small>{x.revision?`v${x.revision}`:t('部署配置','Deployment configuration')}</small><div className="non1-actions"><button disabled={busy} onClick={()=>void open(x.id)}>{p.manage?t('配置与历史','Configuration & history'):t('查看配置与历史','View configuration & history')}</button></div></article>)}</div>
- {!p.templates.length&&<p>{t('暂无岗位模板。管理员可创建模板，填写职责、服务对象和已登记的执行配置引用。','No job templates yet. An administrator can create one with duties, audience and registered execution profile references.')}</p>}
+ {!p.templates.length&&<EmptyState title={t('暂无岗位模板','No job templates')} description={p.manage?t('选择“新建岗位模板”，配置岗位职责、服务对象和执行能力。','Choose “New job template” to configure duties, audience and execution capabilities.'):t('管理员创建模板后，可在这里查看配置与历史。','Templates created by an administrator will appear here with their configuration and history.')}/>}
  {detail&&<Drawer title={creating?t('新建岗位模板','New job template'):detail.definition.name} onClose={close} closeLabel={t('关闭','Close')} busy={busy} footer={<><button disabled={busy} onClick={close}>{t('关闭','Close')}</button>{p.manage&&tab==='config'&&<button className="wb-primary" form="template-editor" type="submit" disabled={busy}>{t('保存新版本','Save new version')}</button>}</>}>
  {error&&<p role="alert" className="non1-error">{error}</p>}
  <DetailTabs label={t('模板详情','Template details')} tabs={[{id:'config',label:t('配置','Configuration')},...(!creating?[{id:'history',label:t('版本历史','Version history')}]:[])]} value={tab} onChange={next=>{if(dirty){if(!window.confirm(t('放弃尚未保存的修改？','Discard unsaved changes?')))return;show(detail,creating);}setTab(next);}}>

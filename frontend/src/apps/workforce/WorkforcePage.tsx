@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import EmptyState from "../../components/EmptyState";
+import {PageActionsContext} from "./pageActionsContext";
 import Drawer from "../../components/Drawer";
 import PreferencesControls from "../../components/PreferencesControls";
 import { usePreferences } from "../../lib/preferences";
@@ -26,6 +28,7 @@ export default function WorkforcePage({sub,navigate=(path:string)=>{window.locat
   const {locale}=usePreferences();
   const en=locale==="en";
   const t=(cn:string,english:string)=>en?english:cn;
+  const [actionHost,setActionHost]=useState<HTMLDivElement|null>(null);
   const [token,setToken]=useState(""); const [login,setLogin]=useState("");
   const [data,setData]=useState<State|null>(null);const [error,setError]=useState("");const [busy,setBusy]=useState(false);
   const [form,setForm]=useState<"organization"|"department"|"member"|null>(null);
@@ -64,7 +67,7 @@ export default function WorkforcePage({sub,navigate=(path:string)=>{window.locat
   }
   function workList() {return <>
     <p className="wb-muted">{t("最近 100 条执行记录，共","Latest 100 execution records; total")} {data?.work_total||0} · {t("状态以标注的最近观测为准","States reflect their dated last observations")}</p>
-    {!data?.work.length?<p>{t("暂无执行记录。从数字员工发起试运行或工作后，会在这里显示。","No execution records yet. Start a trial or work from a digital employee.")}</p>:data.work.map(w=><article className="wb-card non1-work" key={w.key}>
+    {!data?.work.length?<EmptyState title={t("暂无执行记录","No execution records")} description={t("从数字员工发起试运行或工作后，可在这里跟踪执行与成果。","Start a trial or work from a digital employee to track execution and results here.")}/>:data.work.map(w=><article className="wb-card non1-work" key={w.key}>
       <div><h3>{w.goal}</h3><p>{data.employees.find(e=>e.id===w.employee)?.definition.name||w.employee} · {w.kind==="trial"?t("试运行","Trial"):t("正式工作","Work")} · {label(w.state)}</p><small>{w.observed_at?`${t("最近观测","Last observation")}: ${new Date(w.observed_at*1000).toLocaleString()}`:t("尚无状态观测","No status observation")} · {w.run_id||t("提交待对账","Submission unconfirmed")}</small></div>
       <button disabled={busy} onClick={()=>void perform(async()=>{const employee=data.employees.find(e=>e.id===w.employee);if(!employee)return;go("/employees");setSelected(employee);setHistory(await api(`/employees/${employee.id}`));})}>{t("查看执行与成果","Inspect execution & results")}</button>
     </article>)}
@@ -82,26 +85,27 @@ export default function WorkforcePage({sub,navigate=(path:string)=>{window.locat
       {edit&&<label>{t("状态","Status")}<select name="active" defaultValue={edit.active?"true":"false"}><option value="true">{t("启用","Active")}</option><option value="false">{t("停用","Inactive")}</option></select></label>}
       </fieldset></form>
   </Drawer>;
-  return <div className="workbench non1-management">
+  return <PageActionsContext.Provider value={actionHost}><div className="workbench non1-management">
     <aside className="wb-sidebar">
       <a className="wb-brand" href="/" onClick={e=>follow(e,"/")}><span className="wb-brand-mark">N+</span><span>No.N1<small>{t("数字员工服务平台","Digital workforce service platform")}</small></span></a>
       <div className="wb-org"><span className="wb-org-icon">N</span><span>{data?.organization||t("企业待初始化","Enterprise setup required")}<small>{data?.access.department_ids!==null&&data?t("已授权部门","Authorized departments"):t("组织管理范围","Organization scope")}</small></span></div>
       {data?.organization_root&&<Navigation section={section} en={en} follow={follow}/>}
       <div className="wb-sidebar-bottom"><small>{t("由 DiOS 提供执行与治理能力","Execution and governance powered by DiOS")}</small></div>
     </aside>
-    <div className="non1-body"><header className="non1-toolbar"><PreferencesControls />{data&&<span>{data.actor} · {data.role==="reader"?t("只读成员","Reader"):data.access.manage_hierarchy?t("组织管理员","Organization administrator"):t("部门管理员","Department administrator")} <button onClick={()=>{setToken("");setLogin("");setData(null);setSelected(null);setHistory(null);setRun(null);setForm(null);setEdit(null);setInputs([]);}}>{t("退出","Sign out")}</button></span>}</header>
+    <div className="non1-body"><header className="non1-toolbar"><PreferencesControls />{data&&<span className="non1-account">{data.actor} · {data.role==="reader"?t("只读成员","Reader"):data.access.manage_hierarchy?t("组织管理员","Organization administrator"):t("部门管理员","Department administrator")} <button onClick={()=>{setToken("");setLogin("");setData(null);setSelected(null);setHistory(null);setRun(null);setForm(null);setEdit(null);setInputs([]);}}>{t("退出","Sign out")}</button></span>}</header>
     <main className="non1-content">
-      <h1>{page?(en?page.en:page.zh):t("页面不存在","Page not found")}</h1>
+      <header className="non1-page-header"><div className="non1-page-title">      <h1>{page?(en?page.en:page.zh):t("页面不存在","Page not found")}</h1>
       <p className="wb-muted">{!page?.live?t("此功能尚未接入服务。","This function is not connected yet."):section==="jobs"?t("管理共同职责与任职要求。","Manage shared duties and job requirements."):section==="templates"?t("配置创建默认值，追溯每次版本变更。","Configure creation defaults and trace version changes."):section!=="organization"&&section!=="employees"?t("当前组织的员工与执行记录。","Employees and execution records in the current organization."):section==="organization"?t("维护部门层级、真人成员与负责人。","Manage departments, people and responsible owners."):t("从岗位模板建档，试运行后启用，保留工作与成果历史。","Create from a job template, validate a trial, then activate with retained work history.")}</p>
+      {data?.organization_root&&<p className="page-scope">{data.access.department_ids===null?t("整个组织","Entire organization"):t("已授权部门：","Authorized departments: ")+(data.departments.map(d=>d.name).join("、")||t("尚未分配","Not assigned"))}</p>}</div><div className="page-actions" role="group" aria-label={t("页面操作","Page actions")}>{data?.organization_root&&<><button disabled={busy} onClick={()=>void perform(refresh)}>{t("刷新","Refresh")}</button>{data.access.manage_hierarchy&&section==="organization"&&<button disabled={busy} onClick={()=>{setDirty(false);setError("");setEdit(null);setForm("organization");}}>{t("企业设置","Enterprise settings")}</button>}</>}<div className="page-extension-actions" ref={setActionHost}/></div></header>
       {error&&!form&&!deletion&&<div role="alert" className="non1-error">{en?error:errors[error]||error}</div>}
       {!data?<form className="non1-form wb-card" onSubmit={e=>{e.preventDefault();if(login===token)void perform(refresh);else setToken(login);}}><label>{t("No.N1 管理凭据","No.N1 management credential")}<input type="password" autoComplete="off" required value={login} onChange={e=>setLogin(e.target.value)}/></label><p>{t("使用平台管理员配置的凭据；仅在本页内存中保留。","Use the credential configured by your platform administrator. Kept in page memory only.")}</p><button className="wb-primary">{t("连接管理服务","Connect")}</button></form>:!data.organization_root?<section className="wb-card"><h2>{t("初始化企业","Set up your enterprise")}</h2><p>{t("此安装仅服务一家企业。填写企业名称后，再建立部门、成员与数字员工。","This installation serves one enterprise. Set its name, then add departments, people and digital employees.")}</p><button disabled={busy} onClick={()=>void perform(refresh)}>{t("刷新初始化状态","Refresh setup status")}</button>{data.access.manage_hierarchy?<form className="non1-form" onSubmit={e=>{e.preventDefault();const values=new FormData(e.currentTarget);void perform(async()=>{await api("/organization",{name:values.get("name"),expected_version:0},"PUT");});}}><fieldset disabled={busy}><label>{t("企业名称","Enterprise name")}<input name="name" required maxLength={120} autoComplete="organization"/></label><button className="wb-primary" disabled={busy}>{t("完成初始化","Complete setup")}</button></fieldset></form>:<p>{t("请联系企业管理员完成初始化。","Ask your enterprise administrator to complete setup.")}</p>}</section>:<>
-      <p className="wb-muted">{data.access.department_ids===null?t("范围：整个组织","Scope: entire organization"):t("范围：","Scope: ")+ (data.departments.map(d=>d.name).join("、")||t("尚未分配部门","No departments assigned"))} · {data.role==="reader"?t("仅可查看","Read only"):data.access.manage_hierarchy?t("可管理组织、成员与数字员工","Manage organization, people and digital employees"):t("可管理范围内成员与数字员工；部门层级由组织管理员维护","Manage people and digital employees in scope; hierarchy is managed by the organization administrator")}</p>
-      <div className="non1-actions"><button disabled={busy} onClick={()=>void perform(refresh)}>{t("刷新","Refresh")}</button>{data.access.manage_hierarchy&&section==="organization"&&<button disabled={busy} onClick={()=>{setDirty(false);setError("");setEdit(null);setForm("organization");}}>{t("企业设置","Enterprise settings")}</button>}</div>
+
+
       {editor}
       {deletion&&<Drawer title={t("确认删除","Confirm deletion")} closeLabel={t("关闭","Close")} busy={busy} onClose={()=>{setDeletion(null);setError("");}} footer={<><button disabled={busy} onClick={()=>{setDeletion(null);setError("");}}>{t("取消","Cancel")}</button><button className="non1-danger-primary" disabled={busy} onClick={()=>void perform(async()=>{await api(`/${deletion.kind}/${deletion.row.id}`,{expected_version:deletion.row.version},"DELETE");setDeletion(null);})}>{t("删除","Delete")}</button></>}><p>{t("删除","Delete")} <strong>{deletion.row.name}</strong>？</p><p>{t("记录将移入回收站，历史保留，可恢复。恢复后为停用状态，需明确启用。","The record moves to the recycle bin and can be restored. History is retained. Restored records remain inactive until explicitly enabled.")}</p><p>{t("仍有部门、成员或数字员工关联时，服务端会阻止删除并提示处理。","Deletion is blocked while department, person or digital employee references remain.")}</p>{error&&<div className="non1-error" role="alert">{en?error:errors[error]||error}</div>}</Drawer>}
       {section==="overview"&&<><div className="non1-grid non1-metrics"><article className="wb-card"><span>{t("数字员工","Digital employees")}</span><strong>{data.employees.filter(e=>e.state!=='deleted').length+(data.employee_drafts?.filter(e=>e.state!=='deleted').length||0)}</strong></article><article className="wb-card"><span>{t("已启用","Active")}</span><strong>{data.employees.filter(e=>e.state==="active").length}</strong></article><article className="wb-card"><span>{t("执行记录","Execution records")}</span><strong>{data.work_total}</strong></article></div><h2>{t("近期执行","Recent executions")}</h2>{workList()}</>}
       {section==="work"&&workList()}
-      {!page?.live&&<section className="wb-card"><h2>{page?t("尚未开放","Not available yet"):t("找不到这个地址","This address was not found")}</h2><p>{page?t("入口已预留，接入真实服务后开放。","This entry is reserved until its service is connected."):t("请选择左侧菜单继续。","Choose a page from the navigation.")}</p></section>}
+      {!page?.live&&<EmptyState title={page?t("尚未开放","Not available yet"):t("找不到这个地址","This address was not found")} description={page?t("此功能将在接入真实服务后开放。","This feature will be available when its service is connected."):t("请选择左侧菜单继续。","Choose a page from the navigation.")}/> }
       {section==="organization"&&<OrganizationPanel departments={data.departments} members={data.members} admin={admin} manageHierarchy={data.access.manage_hierarchy} busy={busy} en={en} deletedDepartments={data.deleted_departments||[]} deletedMembers={data.deleted_members||[]} onDelete={openDelete} onRestore={(kind,row)=>void perform(async()=>{await api(`/${kind}/${row.id}/restore`,{expected_version:row.version});})} onDepartment={(row,parent)=>{setDirty(false);setError("");setEdit(row);setDefaultParent(parent);setForm("department");}} onMember={(row,department)=>{setDirty(false);setError("");setEdit(row);setDefaultDepartment(department);setForm("member");}}/>}
       {section==="jobs"&&<JobCatalog jobs={data.jobs||[]} manage={data.access.manage_hierarchy} en={en} api={api} refresh={refresh}/>}
       {section==="templates"&&<TemplatePanel jobs={data.jobs||[]} templates={data.templates} manage={data.access.manage_hierarchy} en={en} api={api} refresh={refresh}/>}
@@ -112,5 +116,5 @@ export default function WorkforcePage({sub,navigate=(path:string)=>{window.locat
       </>}
       </>}
     </main></div>
-  </div>;
+  </div></PageActionsContext.Provider>;
 }

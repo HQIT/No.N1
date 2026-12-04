@@ -1,0 +1,20 @@
+{
+  "scope": "No.N1 shared management layout; frontend only",
+  "checks": {
+    "affected_file_eslint": "passed",
+    "typescript_vite_build": "passed",
+    "git_diff_check": "passed",
+    "sidebar_click_keyboard": "passed; children visibility and aria-expanded follow state",
+    "chevron_geometry": "open and closed 16x16; identical center (175.42857360839844, 328.7321472167969)",
+    "department_tree_toggle": "passed",
+    "page_actions": "refresh, template drawer, employee drawer; closed without saving",
+    "employee_details": "full duties and prerequisites expand and collapse",
+    "responsive": "desktop 911px and narrow 390px; no document horizontal overflow",
+    "theme_locale": "Chinese light; English dark",
+    "organization": "desktop two-column layout; 200px directory",
+    "customer_data": "no writes; isolated fixture used for populated template/employee views"
+  },
+  "full_regression": "deferred to acceptance as requested",
+  "style_loading": "new component structure had been paired with missing new stylesheet; consolidated into existing workforce.css import",
+  "production_assets": ["index-RzeywsdJ.css", "index-Ck_GdPa8.js"]
+}

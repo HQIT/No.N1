@@ -68,7 +68,7 @@ flowchart LR
  T2 --> E2[新员工创建快照]
 ```
 
-侧栏最多两级；详情使用右侧抽屉及页签。岗位、模板、员工各自有稳定 URL，支持浏览器前进后退；窄屏导航折叠。[模板、历史与导航契约](docs/design/template-configuration-history.md)
+侧栏最多两级；详情使用右侧抽屉及页签。岗位、模板、员工各自有稳定 URL，支持浏览器前进后退；窄屏导航折叠。[模板、历史与导航契约](docs/design/template-configuration-history.md) · [管理界面布局](docs/design/management-layout.md)
 
 ## 按部门协作
 
