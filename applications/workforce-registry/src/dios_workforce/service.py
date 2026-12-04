@@ -17,6 +17,10 @@ from .access import Access, AccessDenied
 
 class Strict(BaseModel):
     model_config=ConfigDict(extra='forbid', strict=True, str_strip_whitespace=True)
+class OrganizationSettings(Strict):
+    name: str=Field(min_length=1,max_length=120)
+    expected_version: int=Field(ge=0)
+
 class Department(Strict):
     name: str=Field(min_length=1,max_length=120)
     parent_id: str|None=None
@@ -96,10 +100,14 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
     async def unavailable(request,exc):return JSONResponse({'error':'SERVICE_UNAVAILABLE'},status_code=503)
 
     @asynccontextmanager
-    async def state(who):
+    async def state(who, require_initialized=True):
         async with lock:
             r=Registry(config['state_dir'])
-            try:yield r,Organization(r),Access(next(x for x in operators if x['id']==who))
+            try:
+                organization=Organization(r)
+                root=organization.root(config.get('organization'))
+                if require_initialized:check(root is not None, 'ORGANIZATION_SETUP_REQUIRED')
+                yield r,organization,Access(next(x for x in operators if x['id']==who))
             finally:r.close()
 
     def client(account):
@@ -108,22 +116,33 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
 
     @router.get('/state')
     async def snapshot(who=Depends(actor)):
-        async with state(who) as (r,o,access):
+        async with state(who, require_initialized=False) as (r,o,access):
             used={x['account'] for x in o.rows('assignments')}
-            departments=[x for x in o.rows('departments') if access.allows(x['id'])]
-            members=[x for x in o.rows('members') if access.allows(x['department_id'])]
+            all_departments=[x for x in o.rows('departments') if access.allows(x['id'])]
+            departments=[x for x in all_departments if not x['deleted_at']]
+            all_members=[x for x in o.rows('members') if access.allows(x['department_id'])]
+            members=[x for x in all_members if not x['deleted_at']]
             visible_departments={x['id'] for x in departments};visible_members={x['id'] for x in members}
             for department in departments:
                 if department['parent_id'] not in visible_departments:department['parent_id']=None
                 if department['leader_id'] not in visible_members:department['leader_id']=None
             employees=[x for x in o.employees() if access.allows(x['assignment']['department_id'])]
             employee_ids=[x['id'] for x in employees]
-            return dict(organization=config['organization'],actor=who,role=access.role,
+            root=o.root()
+            return dict(organization=root['name'] if root else '',organization_root=root,actor=who,role=access.role,
                 access=dict(department_ids=access.departments,manage_hierarchy=access.manage_hierarchy),
                 departments=departments,members=members,employees=employees,
+                deleted_departments=[dict(x,parent_id=x['parent_id'] if access.allows(x['parent_id']) else None,leader_id=None) for x in all_departments if x['deleted_at']] if access.manage_hierarchy else [],
+                deleted_members=[x for x in all_members if x['deleted_at']] if access.role=='admin' else [],
                 templates=[dict(id=k,name=v['name'],role=v['role']) for k,v in config['templates'].items()],
                 accounts=[k for k in access.available_accounts(config['accounts']) if k not in used],
                 work=o.work(employee_ids),work_total=o.work_count(employee_ids))
+
+    @router.put('/organization')
+    async def organization_settings(value:OrganizationSettings,who=Depends(actor)):
+        async with state(who, require_initialized=False) as (_,o,access):
+            access.require_hierarchy()
+            return o.save_root(value.name,value.expected_version,who)
 
     @router.post('/departments')
     async def department(value:Department,who=Depends(actor)):
@@ -146,6 +165,30 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
             access.require_member_write(o,id)
             access.require_department(value.department_id)
             return o.save_member(value.model_dump(),who,id)
+
+    @router.delete('/departments/{id}')
+    async def delete_department(id:str,value:Version,who=Depends(actor)):
+        async with state(who) as (_,o,access):
+            access.require_hierarchy()
+            return o.delete('departments',id,value.expected_version,who)
+
+    @router.post('/departments/{id}/restore')
+    async def restore_department(id:str,value:Version,who=Depends(actor)):
+        async with state(who) as (_,o,access):
+            access.require_hierarchy()
+            return o.restore('departments',id,value.expected_version,who)
+
+    @router.delete('/members/{id}')
+    async def delete_member(id:str,value:Version,who=Depends(actor)):
+        async with state(who) as (_,o,access):
+            access.require_member_write(o,id)
+            return o.delete('members',id,value.expected_version,who)
+
+    @router.post('/members/{id}/restore')
+    async def restore_member(id:str,value:Version,who=Depends(actor)):
+        async with state(who) as (_,o,access):
+            access.require_member_write(o,id)
+            return o.restore('members',id,value.expected_version,who)
 
     @router.post('/employees')
     async def employee(value:Employee,who=Depends(actor)):

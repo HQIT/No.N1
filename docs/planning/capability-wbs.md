@@ -1,20 +1,14 @@
 # No.N1 工作计划
 
-| 任务 | 状态 | 本期交付与后续条件 |
-| --- | --- | --- |
-| [组织与身份映射 #2](https://github.com/HQIT/No.N1/issues/2) | 进行中 | 本地部门/成员、组织 UI、目录桥接与双部门 API 权限已完成；列表、统计、成员调动、员工与成果接口按显式范围检查。OA/HR 部门与成员导入、企业目录/SSO 联验待接通 |
-| [数字员工 #3](https://github.com/HQIT/No.N1/issues/3) | 进行中 | 建档、试运行、发布、工作、停用、历史；物理运行时更换与企业身份联合验收待完成 |
-| [WorkItem #4](https://github.com/HQIT/No.N1/issues/4) | 已完成原工程资格 | 保留原验收与历史，后续页面接线按既有范围推进 |
-| [运营 #5](https://github.com/HQIT/No.N1/issues/5) | 待办 | 沿原计划进行，不在拆库中扩项 |
+[GitHub WBS 与路线总入口 #1](https://github.com/HQIT/No.N1/issues/1) 统一维护交付范围、执行顺序、依赖、负责人、状态和验收证据。
 
-DiOS 核心能力进度继续在原仓库管理。No.N1 独立安装、构建和发布；契约依赖固定在 `contracts/dios.lock.json`。组织语义、岗位与业务结果由 No.N1 管理，E2AG 在 DiOS 实际执行边界落实。
+| 工作包 | GitHub Issue |
+| --- | --- |
+| 组织、岗位与身份授权映射 | [#2](https://github.com/HQIT/No.N1/issues/2) |
+| 数字员工档案、模板与发布 | [#3](https://github.com/HQIT/No.N1/issues/3) |
+| WorkItem 后端工程契约 | [#4](https://github.com/HQIT/No.N1/issues/4) |
+| 质量、成本与运营 | [#5](https://github.com/HQIT/No.N1/issues/5) |
 
-## 当前收尾切片
+细分工作使用 GitHub 原生子 Issue；父项和子项不重复计数。PR 关联对应叶子任务，通过后附证据关闭；工程验证与用户验收分别记录。未开放页面、外部联验及后续计划均在 Issues 中安排。
 
-- [x] #2 组织管理员、部门管理员与只读角色；所有组织/员工 API 检查范围。
-- [x] #2 部门源/目标与负责人引用保护；工作列表和总数统一授权口径。
-- [x] #3 范围内员工创建、试运行、发布、工作、停用沿用 SDK / E2AG，原历史保留。
-- [ ] #2 完整 OA/HR 部门与成员导入、外部字段维护与真实 SSO 联验。
-- [ ] #3 物理运行时更换及企业身份联合验收。
-
-部门权限设计见 [角色与范围](../design/department-access.md)。本地角色矩阵可独立验证；外部接入继续等待已授权的目标产品、端点与身份映射。
+DiOS 能力进度留在 DiOS 仓库。No.N1 独立构建和部署，固定 API/SDK 契约；组织和岗位语义留在本层，E2AG 在 DiOS 实际执行边界落实。客户数据作为部署配置，不提交到通用产品仓库。

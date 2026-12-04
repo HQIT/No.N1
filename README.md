@@ -4,7 +4,19 @@
 
 从组织和岗位出发，创建数字员工，验证能力，交付工作，复核可追溯成果。No.N1 面向企业协作，使用 [DiOS](https://github.com/HQIT/DiOS) 提供的执行、授权、恢复与证据能力。
 
-[组织与员工](docs/design/non1-management-36-37.md) · [部门权限](docs/design/department-access.md) · [OA / HR 对接](docs/design/enterprise-directory-integration.md) · [部署](applications/workforce-registry/README.md) · [任务计划](docs/planning/capability-wbs.md)
+[企业初始化](docs/design/enterprise-initialization.md) · [组织与员工](docs/design/non1-management-36-37.md) · [部门权限](docs/design/department-access.md) · [标准互联与集成](docs/design/enterprise-directory-integration.md) · [部署](applications/workforce-registry/README.md) · [WBS 与开发计划](https://github.com/HQIT/No.N1/issues/1)
+
+## 从企业开始
+
+每套 No.N1 服务一家企业。新安装业务数据为空，管理员首次登录后初始化企业根组织，再建立部门、成员和数字员工；左侧显示当前企业，不提供多租户或组织切换。企业改名保留稳定身份和历史。成员多部门兼任由 [#10](https://github.com/HQIT/No.N1/issues/10) 推进。
+
+```mermaid
+flowchart LR
+ I[安装空实例] --> O[初始化企业根组织]
+ O --> D[建立部门与成员]
+ D --> E[创建数字员工]
+ E --> G[DiOS / E2AG 受控执行]
+```
 
 ## 一项工作如何落地
 
@@ -18,7 +30,7 @@ flowchart LR
  R --> H[历史与证据]
 ```
 
-组织管理提供部门导航、上下级调整、负责人配置、人员搜索与调动。组织管理员管理全局，部门管理员在获准范围管理成员和数字员工，只读账号查看同范围历史与成果。数字员工使用独立身份和岗位模板，经过真实试运行再启用；工作、运行和成果保持关联，停用沿 E2AG 链路撤销执行权限。
+组织管理提供部门导航、上下级调整、负责人配置、人员搜索与调动。创建与编辑统一在右侧抽屉完成，表单独立滚动、保存操作固定在底部。部门和成员可删除到回收站并恢复，关联引用由服务端保护。组织管理员管理全局，部门管理员在获准范围管理成员和数字员工，只读账号查看同范围历史与成果。数字员工使用独立身份和岗位模板，经过真实试运行再启用；工作、运行和成果保持关联，停用沿 E2AG 链路撤销执行权限。
 
 ## 按部门协作
 
@@ -65,6 +77,8 @@ npm run build
 当前管理员使用预置身份，DiOS 公共管理 CLI 承担受信管理桥接；远程管理桥接、真实企业目录与 SSO 联验仍是开放项。当前目录桥接已覆盖已知资源的 SCIM 生命周期与权限映射，完整 HR 部门导入需要目标系统适配。
 
 ## 验证与计划
+
+[GitHub Issues](https://github.com/HQIT/No.N1/issues/1) 统一管理 WBS、执行顺序、依赖与验收。当前管理交互及删除恢复见 [#7](https://github.com/HQIT/No.N1/issues/7)，登录见 [#8](https://github.com/HQIT/No.N1/issues/8)，标准目录互联见 [#9](https://github.com/HQIT/No.N1/issues/9)。[抽屉与删除契约](docs/design/management-interactions.md)。
 
 跨仓库 CI 固定 [DiOS 契约版本](contracts/dios.lock.json)，验证员工生命周期、WorkItem、E2AG 撤权及目录同步。本轮部门权限及管理流程 14 项通过，含真实 Docker 执行；前端 15 项测试、构建、Lint 与浏览器路径通过。[验证证据](docs/design/evidence/department-access-20261204.json)。完整员工/WorkItem 回归由契约 CI 执行，目录桥接沿用既有 42 项验证。真实业务验收、企业 SSO 及外部目录连通性分别记录在任务中。
 
