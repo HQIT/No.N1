@@ -46,11 +46,12 @@ class RuntimeIntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.registry.revise('employee-'+key, 'assistant', 1, {}, expected_version=0,
                 identity=principal(await api.identity()))
             await self.registry.publish('employee-'+key, api, expected_version=1)
-        self.admin = Admin({'command':[sys.executable,'-m','app.runtime.cli',
-            '--database-url','sqlite+aiosqlite:///'+str(self.root/'runtime.sqlite')],
-            'catalog':str(self.identities)}, 'one', self.registry)
+        from principal_admin_fixture import start
+        self.admin = Admin(await start(self),principal(await self.api.identity()),self.registry)
 
     async def asyncTearDown(self):
+        from principal_admin_fixture import close
+        await close(self)
         self.registry.close()
         await fixtures.PrincipalTests.asyncTearDown(self)
 
@@ -71,7 +72,7 @@ class RuntimeIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(history['tasks']),1)
         self.assertEqual(history['tasks'][0]['revision'],1)
 
-    async def test_disable_admin_cli_revokes_claimed_work_and_preserves_identity(self):
+    async def test_disable_admin_sdk_revokes_claimed_work_and_preserves_identity(self):
         first = await self.registry.submit('employee-a','review','first-item','review','job',self.api)
         store=self.console.store
         await store.register_worker('worker','instance','host',123)

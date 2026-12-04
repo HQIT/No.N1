@@ -1,0 +1,453 @@
+{
+  "result": "PASS",
+  "tests_run": 82,
+  "skipped": 0,
+  "duration_seconds": 718.625,
+  "application": "dios-workforce-registry==0.7.7",
+  "sdk": "dios-sdk==0.1.23",
+  "cases": [
+    {
+      "test": "test_templates.TemplateTests.test_history_keeps_revision_run_attempt_session_artifact_links_and_scope",
+      "state": "passed"
+    },
+    {
+      "test": "test_templates.TemplateTests.test_immutable_template_versions_restart_and_employee_snapshots",
+      "state": "passed"
+    },
+    {
+      "test": "test_templates.TemplateTests.test_new_template_validation_permissions_and_creation",
+      "state": "passed"
+    },
+    {
+      "test": "test_jobs.JobCatalogTests.test_catalog_version_scope_and_no_authorization_side_effect",
+      "state": "passed"
+    },
+    {
+      "test": "test_jobs.JobCatalogTests.test_legacy_descriptions_do_not_create_jobs_and_prepare_then_bind",
+      "state": "passed"
+    },
+    {
+      "test": "test_jobs.JobCatalogTests.test_one_job_five_employees_independent_identities_and_pinned_batch",
+      "state": "passed"
+    },
+    {
+      "test": "test_jobs.JobCatalogTests.test_retired_job_rejects_new_assignment_keeps_existing",
+      "state": "passed"
+    },
+    {
+      "test": "test_jobs.JobCatalogTests.test_template_assignment_version_mismatch_and_employee_snapshot",
+      "state": "passed"
+    },
+    {
+      "test": "test_employee_lifecycle.EmployeeLifecycleTests.test_batch_partial_failure_retries_identity_without_duplicates",
+      "state": "passed"
+    },
+    {
+      "test": "test_employee_lifecycle.EmployeeLifecycleTests.test_failed_reactivation_revokes_execution_again",
+      "state": "passed"
+    },
+    {
+      "test": "test_employee_lifecycle.EmployeeLifecycleTests.test_lost_stop_and_start_responses_resume_after_app_restart",
+      "state": "passed"
+    },
+    {
+      "test": "test_employee_lifecycle.EmployeeLifecycleTests.test_no_owner_edit_stop_reactivate_and_archive_preserve_history",
+      "state": "passed"
+    },
+    {
+      "test": "test_employee_lifecycle.EmployeeLifecycleTests.test_old_work_authorization_stays_revoked_after_reactivation",
+      "state": "passed"
+    },
+    {
+      "test": "test_employee_lifecycle.EmployeeLifecycleTests.test_preparation_delete_restore_and_reader_denial",
+      "state": "passed"
+    },
+    {
+      "test": "test_employee_lifecycle.EmployeeLifecycleTests.test_scope_denies_lifecycle_and_account_reactivation",
+      "state": "passed"
+    },
+    {
+      "test": "test_employee_preparation.EmployeePreparationTests.test_binding_preserves_employee_id_and_requires_trial_e2ag",
+      "state": "passed"
+    },
+    {
+      "test": "test_employee_preparation.EmployeePreparationTests.test_preparation_is_durable_idempotent_and_cannot_execute",
+      "state": "passed"
+    },
+    {
+      "test": "test_employee_preparation.EmployeePreparationTests.test_preparation_scope_and_reader_permissions",
+      "state": "passed"
+    },
+    {
+      "test": "test_memberships.MembershipTests.test_legacy_migration_and_old_api_preserve_secondary_affiliations",
+      "state": "passed"
+    },
+    {
+      "test": "test_memberships.MembershipTests.test_primary_change_and_removal_keep_one_person_and_history",
+      "state": "passed"
+    },
+    {
+      "test": "test_memberships.MembershipTests.test_removal_requires_e2ag_disable_and_never_grants_identity",
+      "state": "passed"
+    },
+    {
+      "test": "test_memberships.MembershipTests.test_scoped_view_hides_other_affiliations_and_denies_global_edits",
+      "state": "passed"
+    },
+    {
+      "test": "test_memberships.MembershipTests.test_secondary_department_blocks_deletion_and_member_restore_checks_all",
+      "state": "passed"
+    },
+    {
+      "test": "test_organization_setup.OrganizationSetupTests.test_empty_install_requires_admin_setup_before_use",
+      "state": "passed"
+    },
+    {
+      "test": "test_organization_setup.OrganizationSetupTests.test_legacy_config_imports_once_preserves_data_and_audit",
+      "state": "passed"
+    },
+    {
+      "test": "test_organization_setup.OrganizationSetupTests.test_singleton_repeated_setup_conflict_rename_restart_keeps_identity",
+      "state": "passed"
+    },
+    {
+      "test": "test_organization_lifecycle.OrganizationLifecycleTests.test_delete_restore_and_recycle_bin_obey_role_and_department_scope",
+      "state": "passed"
+    },
+    {
+      "test": "test_organization_lifecycle.OrganizationLifecycleTests.test_departments_block_even_inactive_references_and_restore_parent_first",
+      "state": "passed"
+    },
+    {
+      "test": "test_organization_lifecycle.OrganizationLifecycleTests.test_member_delete_restore_retains_id_and_audit_with_stale_write_guard",
+      "state": "passed"
+    },
+    {
+      "test": "test_organization_lifecycle.OrganizationLifecycleTests.test_owner_and_department_history_references_cannot_be_deleted",
+      "state": "passed"
+    },
+    {
+      "test": "test_department_access.DepartmentAccessTests.test_creation_requires_department_owner_and_allocated_identity",
+      "state": "passed"
+    },
+    {
+      "test": "test_department_access.DepartmentAccessTests.test_foreign_employee_all_routes_deny_before_upstream",
+      "state": "passed"
+    },
+    {
+      "test": "test_department_access.DepartmentAccessTests.test_invalid_scope_configuration_fails_closed",
+      "state": "passed"
+    },
+    {
+      "test": "test_department_access.DepartmentAccessTests.test_members_and_hierarchy_require_source_and_destination_authority",
+      "state": "passed"
+    },
+    {
+      "test": "test_department_access.DepartmentAccessTests.test_reader_empty_scope_and_both_api_prefixes",
+      "state": "passed"
+    },
+    {
+      "test": "test_department_access.DepartmentAccessTests.test_scoped_admin_lifecycle_still_uses_e2ag",
+      "state": "passed"
+    },
+    {
+      "test": "test_department_access.DepartmentAccessTests.test_state_filters_before_limit_and_counts_same_scope",
+      "state": "passed"
+    },
+    {
+      "test": "test_management.ManagementTests.test_corrupt_artifact_does_not_publish",
+      "state": "passed"
+    },
+    {
+      "test": "test_management.ManagementTests.test_disable_fences_inflight_work_and_foreign_run_is_rejected",
+      "state": "passed"
+    },
+    {
+      "test": "test_management.ManagementTests.test_durable_create_trial_publish_run_and_disable",
+      "state": "passed"
+    },
+    {
+      "test": "test_management.ManagementTests.test_latest_unconfirmed_trial_blocks_publish",
+      "state": "passed"
+    },
+    {
+      "test": "test_management.ManagementTests.test_organization_cycles_versions_ownership_and_authorization",
+      "state": "passed"
+    },
+    {
+      "test": "test_management.ManagementTests.test_versioned_state_projects_real_records_and_retains_authorization",
+      "state": "passed"
+    },
+    {
+      "test": "test_registry.RegistryTests.test_changed_runtime_keeps_uncertain_request_and_original_revision",
+      "state": "passed"
+    },
+    {
+      "test": "test_registry.RegistryTests.test_cli_reads_durable_history_and_utf8_after_writer_exits",
+      "state": "passed"
+    },
+    {
+      "test": "test_registry.RegistryTests.test_disable_uncertainty_blocks_new_work_then_reconciles",
+      "state": "passed"
+    },
+    {
+      "test": "test_registry.RegistryTests.test_lost_submission_receipt_resumes_original_task",
+      "state": "passed"
+    },
+    {
+      "test": "test_registry.RegistryTests.test_no_e2ag_or_changed_identity_or_profile_rejects",
+      "state": "passed"
+    },
+    {
+      "test": "test_registry.RegistryTests.test_principal_exclusivity_and_optimistic_version",
+      "state": "passed"
+    },
+    {
+      "test": "test_registry.RegistryTests.test_template_snapshot_and_history_survive_restart",
+      "state": "passed"
+    },
+    {
+      "test": "test_registry.RegistryTests.test_unsupported_requirements_cannot_replace_publication",
+      "state": "passed"
+    },
+    {
+      "test": "test_runtime_integration.RuntimeIntegrationTests.test_disable_admin_sdk_revokes_claimed_work_and_preserves_identity",
+      "state": "passed"
+    },
+    {
+      "test": "test_runtime_integration.RuntimeIntegrationTests.test_profile_precondition_rejects_drift_before_durable_admission",
+      "state": "passed"
+    },
+    {
+      "test": "test_runtime_integration.RuntimeIntegrationTests.test_run_result_isolation_and_history_survive_app_restart",
+      "state": "passed"
+    },
+    {
+      "test": "test_workitems.WorkItemIntegrationTests.test_corrupt_artifact_cannot_enter_review_and_reject_is_not_success",
+      "state": "passed"
+    },
+    {
+      "test": "test_workitems.WorkItemIntegrationTests.test_revoked_reviewer_access_cannot_confirm_cached_evidence",
+      "state": "passed"
+    },
+    {
+      "test": "test_workitems.WorkItemIntegrationTests.test_self_review_stale_version_and_disabled_employee_rejected",
+      "state": "passed"
+    },
+    {
+      "test": "test_workitems.WorkItemIntegrationTests.test_success_requires_explicit_human_decision_and_keeps_evidence",
+      "state": "passed"
+    },
+    {
+      "test": "test_workitems.WorkItemTests.test_bound_publication_cannot_silently_change",
+      "state": "passed"
+    },
+    {
+      "test": "test_workitems.WorkItemTests.test_duplicate_create_dispatch_recovery_and_process_restart",
+      "state": "passed"
+    },
+    {
+      "test": "test_workitems.WorkItemTests.test_timeout_and_invalid_result_keep_pending_business_state",
+      "state": "passed"
+    },
+    {
+      "test": "test_rework.ReworkIntegrationTests.test_new_round_still_rechecks_live_e2ag_at_dispatch",
+      "state": "passed"
+    },
+    {
+      "test": "test_rework.ReworkIntegrationTests.test_revoked_review_access_and_disabled_employee_block_rework",
+      "state": "passed"
+    },
+    {
+      "test": "test_rework.ReworkIntegrationTests.test_two_real_runs_have_separate_authority_and_preserved_decisions",
+      "state": "passed"
+    },
+    {
+      "test": "test_rework.ReworkTests.test_legacy_pending_submission_keeps_first_round_key",
+      "state": "passed"
+    },
+    {
+      "test": "test_rework.ReworkTests.test_only_returned_work_can_start_new_round",
+      "state": "passed"
+    },
+    {
+      "test": "test_rework.ReworkTests.test_rework_replay_conflict_and_unknown_dispatch_survive_restart",
+      "state": "passed"
+    },
+    {
+      "test": "test_groups.GroupIntegrationTests.test_child_rework_is_preserved_and_parent_rejection_does_not_rewrite_children",
+      "state": "passed"
+    },
+    {
+      "test": "test_groups.GroupIntegrationTests.test_parent_actor_cannot_self_review_and_split_cannot_expand_e2ag",
+      "state": "passed"
+    },
+    {
+      "test": "test_groups.GroupIntegrationTests.test_two_roles_require_separate_parent_review_and_live_access",
+      "state": "passed"
+    },
+    {
+      "test": "test_groups.GroupTests.test_fixed_children_replay_atomic_failure_and_no_cycles",
+      "state": "passed"
+    },
+    {
+      "test": "test_groups.GroupTests.test_parent_never_dispatches_and_pending_children_never_pass",
+      "state": "passed"
+    },
+    {
+      "test": "test_interventions.InterventionIntegrationTests.test_real_approval_and_revocation_are_linked_without_business_completion",
+      "state": "passed"
+    },
+    {
+      "test": "test_interventions.InterventionIntegrationTests.test_running_takeover_waits_for_worker_confirmation_and_fences_old_authority",
+      "state": "passed"
+    },
+    {
+      "test": "test_interventions.InterventionIntegrationTests.test_takeover_requires_cancel_permission_and_new_round_current_authority",
+      "state": "passed"
+    },
+    {
+      "test": "test_interventions.InterventionTests.test_approval_sync_failure_partial_and_stale_data_preserve_history",
+      "state": "passed"
+    },
+    {
+      "test": "test_interventions.InterventionTests.test_lost_cancel_response_restart_and_handback_fence",
+      "state": "passed"
+    },
+    {
+      "test": "test_compensations.CompensationIntegrationTests.test_compensation_preserves_real_revoked_approval_and_requires_fresh_result_access",
+      "state": "passed"
+    },
+    {
+      "test": "test_compensations.CompensationTests.test_compensation_plan_replay_restart_assignment_and_recursion_fences",
+      "state": "passed"
+    },
+    {
+      "test": "test_compensations.CompensationTests.test_unknown_effect_partial_observation_and_failed_compensation_stay_open",
+      "state": "passed"
+    },
+    {
+      "test": "test_compensations.CompensationTests.test_unsettled_source_and_wrong_reviewer_cannot_start_compensation",
+      "state": "passed"
+    },
+    {
+      "test": "test_takeover_joint.TakeoverJointTests.test_late_result_is_reviewed_without_accepting_cancelled_work",
+      "state": "passed"
+    }
+  ],
+  "installed_module_sha256": "5f003f40021e7c1878adb3e250cadaedf311abf17d249307c6bb26ef38517447",
+  "source_hashes": {
+    "applications/workforce-registry/src/dios_workforce/templates.py": "3136728511f52b314b8cf13afae11a8f75af8fa3f5b552cadb0b7b63a907e6a3",
+    "applications/workforce-registry/tests/test_templates.py": "c8a18ff7cc2a009f436472698ee9b40a5b5c637dbe19d7e9e4a40abc6072e0fb",
+    "applications/workforce-registry/tests/principal_admin_fixture.py": "144e45cfef9cd00848b08c325a5da52a319729e00c03c9cb5b069649da7e5bf6",
+    "applications/workforce-registry/src/dios_workforce/jobs.py": "fd2e292af5ee23d820ad804ae2648f90127f74634fce9b95040d03c60b7362a5",
+    "applications/workforce-registry/tests/test_jobs.py": "022a39d67cce4707103e186fc95113919bf7a2272fed4acae32d6f5ffebc28f6",
+    "applications/workforce-registry/src/dios_workforce/employee_lifecycle.py": "dd78407099ff1865d60db1b161028564ca95b70ac58b02261b5dd19a51c900d6",
+    "applications/workforce-registry/tests/test_employee_lifecycle.py": "ca39bc1b8e16718dc543647d605ca387fc793844b3ef38de04d7fe5274e63eba",
+    "applications/workforce-registry/tests/test_employee_preparation.py": "01d05fb3d5ea68b4a582900357bedc689ec47acdf9d6b28e47bb69195284f6d0",
+    "applications/workforce-registry/tests/test_memberships.py": "3cc712ae2b82c53dfa14b653c48755ca9941f4e4250dabaf36840da035c02b2b",
+    "applications/workforce-registry/tests/test_organization_setup.py": "9a4d104fff4c20de5bc877aa1a3f123aed08e41dab669517fb1ac59eb77e5224",
+    "applications/workforce-registry/tests/test_organization_lifecycle.py": "d1594851d69146fc7d5dbff0ff5c19acbe24fc15f8d50a1dcd078a7beacbdeab",
+    "applications/workforce-registry/src/dios_workforce/access.py": "b95f297b8439e4f250025d98fd6d6c8f44371668dea0a3e04db354c272e1ced3",
+    "applications/workforce-registry/tests/test_department_access.py": "6cd55ee0029424ddd818aae6779135d6deae90f13f4a6c38e5c87e1513ca4b1b",
+    "applications/workforce-registry/src/dios_workforce/organization.py": "7401cc4c4a7c731b97b65ae44a4461963e0ebf979e3c7b50962db47e34269e63",
+    "applications/workforce-registry/src/dios_workforce/service.py": "76866c47eb85c63256f3e23c74ae42466315524df0920392ed2b4acedb08cc70",
+    "applications/workforce-registry/tests/test_management.py": "a29ae2dad5b03d4c47955e5005abe63337a5bbaf5793343b581781d2c9e26a60",
+    "applications/workforce-registry/src/dios_workforce/registry.py": "5f003f40021e7c1878adb3e250cadaedf311abf17d249307c6bb26ef38517447",
+    "applications/workforce-registry/src/dios_workforce/cli.py": "1e35bb05272df6bb190e00bb8dfa35fe5df5aeb468412a02d0743e370d3442b2",
+    "applications/workforce-registry/src/dios_workforce/workitems.py": "3446ddcfa53d7342fab450e514a06dce2c51bd4cc37cfd042379057787a054fc",
+    "applications/workforce-registry/src/dios_workforce/groups.py": "acaf548d828f5a2b37182169e80a31fff66558df6ff486fe7dd0f0e564737f8f",
+    "applications/workforce-registry/src/dios_workforce/interventions.py": "f1a688a2a170302bc86907a391b12dc48beb0bd79d127b012332391370afa5b0",
+    "applications/workforce-registry/src/dios_workforce/compensations.py": "7f77302d6282ed194112d989fe416238cfeef298ecf5707233468d2bed82cfc2",
+    "applications/workforce-registry/src/dios_workforce/work_cli.py": "ff5ba13cd325819aac462103c4880158a306f2f8019eb177f92feabcc8b68cd9",
+    "applications/workforce-registry/tests/test_registry.py": "2e89a4679ec1e1941cc422b18686ea25916320393fef0fcb8c2dd7fe618ef580",
+    "applications/workforce-registry/tests/test_runtime_integration.py": "cec48051d552ee6a7d2c6f5e18ddaf610ef709f0c0ab8c8ebac2ea84250db416",
+    "applications/workforce-registry/tests/test_workitems.py": "020474217fd271a9e95c35ff074c747517475687cfcbcbc7313393698295135d",
+    "applications/workforce-registry/tests/test_rework.py": "0ff423b2f4d2af89b507367ad94a4cf7d4f7684964fce51a5c3cbbf03eb51887",
+    "applications/workforce-registry/tests/test_groups.py": "9628a5470e1ac5853860d4ee15a7bbfb5923291a3af643c0bf0689d9b70544e2",
+    "applications/workforce-registry/tests/test_interventions.py": "28d8e2a83cf73d4b2729647295725c43fc1af2425fc2fee9511a60274711b907",
+    "applications/workforce-registry/tests/test_compensations.py": "840ca348936ec93fb9fd9a5e43d9a1913289a662b5dfdbc09283b3c5f50b8e45",
+    "applications/workforce-registry/tests/test_takeover_joint.py": "defe0e0239fc97863fc1d73a939be777d7fb21eede09917ac17c7ce4531cdc43",
+    "applications/workforce-registry/tests/test_workitem_joint_native.py": "0ca5982e99028cd5e44f025ce3ecbddd2036cbc0da54d16b67a0df5b4cc04b33",
+    "applications/workforce-registry/tests/workitem_native_fixture.py": "e1485c8fdbddd704915970a56d75af3bd2e60d2666a867a157888b5ec8f09dbc",
+    "backend/app/api/os/runtime_tasks.py": "ec8da9c051a5c3b57282d38d3740b96821722501a4ee8b3908f6539396389e8d",
+    "backend/app/services/task_console.py": "639c34fc2234ba285b50520a552bac41b4449b4eecce39e7fe27dfb53dec2b71",
+    "backend/app/runtime/application_contracts.py": "0635cf7cd2d22d0553b350bcc5b7dd5a04c702795ad3f456cda07622f9fe50a5",
+    "sdk/python/src/dios_sdk/tasks.py": "b01e6894d347d66c1d6a39cbb06c68f1c0e971b86d07989746de1201c5576226",
+    "cli/dios": "7e9c3350d2de987966b093814f77d1f2b4b9f95dd538b263d45f4a622e3f3fef",
+    "scripts/qualify_workforce_registry.py": "5bb40a6814f04dc7f4c7bed9e6ae15aedb907d9a5aeb344e1a4bbcd0c925ba17"
+  },
+  "conditions": {
+    "identity": "synthetic dedicated principals; independent application SQLite",
+    "worker": "real Worker; deterministic adapter plus isolated Docker JSONL/ACP processes when native-image is set; no model call",
+    "compensation": "explicit independent work, live source settlement, E2AG dispatch and approval, fresh artifact access and separate human decisions",
+    "authorization": "actual HTTP middleware, E2AG admission/execution/result verifier, scoped principal lifecycle SDK over real loopback HTTP",
+    "compatibility": "immutable template and revision; generic profile precondition at admission",
+    "workitem": "durable business identity, pinned employee, explicit reviewer decision, live object authorization and integrity checks",
+    "rework": "immutable prior-round snapshots; distinct Run and Work authorization per round; legacy pending-key upgrade and durable rework receipt",
+    "interventions": "durable takeover intent, confirmed cancellation before human ownership, current-authority handback and versioned runtime approval projection",
+    "groups": "fixed one-level child set, distinct employee identities, separate parent reviewer, live per-Run artifact checks and explicit aggregate decision"
+  },
+  "not_qualified": [
+    "enterprise directory/SSO",
+    "physical Runtime replacement",
+    "cross-Harness live switch",
+    "enterprise SSO and configurable business role model",
+    "recursive decomposition and parent replanning",
+    "native Docker joint acceptance; run with --native-image"
+  ],
+  "frontend": {
+    "tests": 19,
+    "result": "PASS",
+    "build": "TypeScript and Vite production build passed",
+    "lint": "Affected components passed"
+  },
+  "browser": {
+    "environment": "isolated synthetic organization and deterministic Runtime adapter; no customer data mutation or model call",
+    "result": "PASS",
+    "paths": [
+      "/employees",
+      "/jobs",
+      "/job-templates"
+    ],
+    "scenarios": [
+      "create and edit template; v1 baseline and v2 immutable history",
+      "create and edit job in independent page",
+      "employee revisions and Run/attempt/worker/session/artifact relations",
+      "read-only operator cannot edit templates",
+      "arrow-key detail tabs; browser back and page reload",
+      "390x844 responsive navigation and drawer"
+    ],
+    "model_session": "fixture-session",
+    "customer_models_qualified": false
+  },
+  "deployment": {
+    "pid": 2409048,
+    "version": "0.7.7",
+    "organization": "迪特西",
+    "departments": 7,
+    "employee_drafts": 3,
+    "work_total": 0,
+    "jobs": 0,
+    "templates": 0,
+    "preserved": true
+  },
+  "reused_evidence": [
+    "docs/evidence/employee-lifecycle-20261204.json",
+    "docs/evidence/employee-lifecycle-sdk-20261204.json"
+  ],
+  "frontend_source_hashes": {
+    "frontend/src/apps/workforce/Navigation.tsx": "cc6b2015665df2004637f23a0e539bdb5b6c488740cf17254562c953ccbaa09c",
+    "frontend/src/apps/workforce/workforce.css": "8aa2852ac9da179e6003f3aa7418edd06ac143d9bb9e0f6dd3280cfdb6d8e13c",
+    "frontend/src/apps/workforce/routes.ts": "50f8ee1dd1006e059d9ed7c2cef78da3a0413e7fc0e594d11e9329af74819169",
+    "frontend/src/apps/workforce/WorkforcePage.tsx": "350afd82f9afe6b9c8bb1170d423eaa0409316d190814e14450239585cbbd884",
+    "frontend/src/apps/workforce/TemplatePanel.tsx": "89145472f8c4a13b69b3f3b874e86e7db722a53e653d63287c14dcc226567c35",
+    "frontend/src/apps/workforce/templateModel.ts": "f6c6b0f7bb407fad4ad8b138a83cf29fb1248fce94d67f3276b6d50c16ccaee2",
+    "frontend/src/apps/workforce/EmployeeHistory.tsx": "0914db39d8fca2e95f2baea019c1f73b7af6464e3039656d0c531f11d5ca3ea8",
+    "frontend/src/apps/workforce/EmployeePanel.tsx": "54da242ce72458d234b4ec86d11bc55f73b63affb12d2fb6fbd45ba54cf6b4d4",
+    "frontend/src/apps/workforce/OrganizationPanel.tsx": "c3469654cb529a102203ef6f513698b401e2a8682fdea3dc8e50bc0f3e7919f8",
+    "frontend/src/apps/workforce/organizationModel.ts": "59f9da139f3cf47ee13d1f91b0548d746c41b0f6ae08cad22fef14a2f23e03e5",
+    "frontend/src/apps/workforce/JobCatalog.tsx": "1b60c1a35ee2d2a30aaff574a279b70bfa73f5f47b45d904846baea07e07f1eb",
+    "frontend/src/apps/workforce/DefinitionView.tsx": "a3bc6904a8afc3c86298b9f5c9e149671d7efe476e0e1e6bf74786e8def472cf"
+  }
+}

@@ -1,0 +1,5 @@
+import type {TemplateDefinition} from './templateModel';
+export default function DefinitionView({value,en}:{value:TemplateDefinition;en:boolean}){
+ const t=(zh:string,eng:string)=>en?eng:zh;
+ return <div className="configuration-view"><dl><dt>{t('名称','Name')}</dt><dd>{value.name}</dd><dt>{t('职责类别','Role description')}</dt><dd>{value.role}</dd><dt>{t('岗位 ID','Job ID')}</dt><dd>{value.job_id||'—'}</dd><dt>{t('职责','Responsibilities')}</dt><dd>{value.responsibilities}</dd><dt>{t('服务对象','Audience')}</dt><dd>{value.audience}</dd><dt>{t('能力引用','Capability references')}</dt><dd>{value.capability_refs.join(' · ')||'—'}</dd><dt>{t('知识引用','Knowledge references')}</dt><dd>{value.knowledge_refs.join(' · ')||'—'}</dd></dl><h3>{t('工作类型与执行配置','Work types and execution profiles')}</h3>{Object.entries(value.bindings).map(([kind,b])=><article className="binding-card" key={kind}><strong>{kind}</strong><dl><dt>{t('执行配置','Profile')}</dt><dd>{b.profile_id}</dd><dt>{t('固定指纹','Pinned digest')}</dt><dd><code>{b.profile_digest}</code></dd><dt>{t('所需接口','Required interfaces')}</dt><dd>{Object.entries(b.requires).map(([k,v])=><div key={k}>{k} {v}</div>)}</dd></dl></article>)}</div>;
+}

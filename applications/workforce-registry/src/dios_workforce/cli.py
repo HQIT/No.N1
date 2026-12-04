@@ -4,10 +4,9 @@ import asyncio
 import json
 import os
 from pathlib import Path
-import tempfile
 
 from dios_sdk import TaskClient, WorkloadError
-from .registry import Registry, RegistryError, check, encoded
+from .registry import Registry, RegistryError, check, digest
 
 
 def load(path, *, private=False):
@@ -39,38 +38,25 @@ class Client:
 
 
 class Admin:
-    def __init__(self, config, scope, registry):
-        command = config["command"]
-        check(isinstance(command, list) and command and all(isinstance(a,str) for a in command)
-              and Path(command[0]).is_absolute(), "INVALID_ADMIN_COMMAND")
-        self.command, self.catalog, self.registry = command + ["--scope", scope], config["catalog"], registry
-
-    async def call(self, *args):
-        process = await asyncio.create_subprocess_exec(*self.command, *args, pass_fds=(self.registry.lock,),
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-        try:
-            async with asyncio.timeout(30):
-                raw = bytearray()
-                while chunk := await process.stdout.read(65536):
-                    raw.extend(chunk)
-                    check(len(raw) <= 1048576, "ADMIN_RESPONSE_TOO_LARGE")
-                await process.wait()
-            value = json.loads(raw)
-            check(process.returncode == 0, "ADMIN_UPDATE_UNCONFIRMED")
-            return value
-        finally:
-            if process.returncode is None: process.kill(); await process.wait()
+    """DiOS SDK adapter. The application owns no DiOS catalog or database path."""
+    def __init__(self, config, identity, registry=None):
+        check(set(config)=={'base_url','token_file'}, 'ADMIN_API_CONFIGURATION_REQUIRED')
+        self.identity=identity
+        self.sdk=TaskClient(config['base_url'],load(config['token_file'],private=True).decode().strip(),required_contract='1')
 
     async def projection(self, pid):
-        return await self.call("identity-policy", "--catalog", self.catalog, "--principal", pid)
+        check(pid==self.identity['id'],'EMPLOYEE_IDENTITY_MISMATCH')
+        value=await asyncio.to_thread(self.sdk.principal_policy,pid)
+        check(value.get('principal_id')==pid and value.get('scope')==self.identity['scope'] and value.get('issuer')==self.identity['issuer'],'EMPLOYEE_IDENTITY_MISMATCH')
+        return value
 
     async def apply(self, patch):
-        fd, path = tempfile.mkstemp(dir=self.registry.root, prefix="suspend-", suffix=".json")
-        try:
-            with os.fdopen(fd,"w") as stream: stream.write(encoded(patch["changes"]))
-            return await self.call("identity-update", "--catalog", self.catalog, "--principal", patch["principal_id"],
-                                   "--revision", str(patch["expected_revision"]), "--file", path)
-        finally: Path(path).unlink(missing_ok=True)
+        check(patch['principal_id']==self.identity['id'] and set(patch['changes'])=={'enabled'},'INVALID_EMPLOYEE_LIFECYCLE_CHANGE')
+        key='employee-state-'+digest([self.identity,patch])
+        receipt=await asyncio.to_thread(self.sdk.set_principal_enabled,patch['principal_id'],patch['changes']['enabled'],
+            expected_revision=patch['expected_revision'],expected_scope=self.identity['scope'],expected_issuer=self.identity['issuer'],idempotency_key=key)
+        check(receipt.get('scope')==self.identity['scope'] and receipt.get('issuer')==self.identity['issuer'],'EMPLOYEE_IDENTITY_MISMATCH')
+        return receipt
 
 
 async def run(args):
@@ -87,7 +73,7 @@ async def run(args):
         config = json.loads(load(args.config, private=True))
         if args.action == "disable":
             identity = json.loads(registry.get(args.employee)["identity"])
-            return await registry.disable(args.employee, Admin(config["admin"], identity["scope"], registry), expected_version=args.expected_version)
+            return await registry.disable(args.employee, Admin(config["admin"], identity, registry), expected_version=args.expected_version)
         client = Client(config["employees"][args.employee])
         if args.action == "publish": return await registry.publish(args.employee, client, expected_version=args.expected_version)
         return await registry.submit(args.employee, args.work_type, args.sample, args.goal, args.key, client)

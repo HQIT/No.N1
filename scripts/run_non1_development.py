@@ -50,11 +50,15 @@ async def main():
                 tokens=[dict(sha256=hashlib.sha256(file.read_bytes()).hexdigest(),enabled=True,not_before=now-10,expires_at=now+7*86400)],
                 profiles={'review':dict(actions=['run.submit','run.read','artifact.read','run.cancel','tool.read'],permissions=permissions)},objects={})
             accounts[id]=dict(base_url='http://127.0.0.1:13594',token_file=str(file))
+        manager_file=root/'principal-manager.token';token(manager_file)
+        identities['principals']['non1-manager']=dict(subject='non1:manager',actor='non1:service',scope=scope,enabled=True,revision=1,expires_at=now+7*86400,
+            tokens=[dict(sha256=hashlib.sha256(manager_file.read_bytes()).hexdigest(),enabled=True,not_before=now-10,expires_at=now+7*86400)],profiles={},objects={},
+            principal_management={id:['principal.read','principal.set_enabled'] for id in accounts})
         write(root/'principals.json',identities)
         write(root/'policy.json',dict(version=1,policy_id='non1-development-v1',subject='non1:operator',actor='non1:service',identity_catalog=str(root/'principals.json'),profiles={'review':dict(profile_digest=spec.fingerprint(),secret_refs=[],work_ttl_seconds=86400,permissions={layer:permissions for layer in ('caller','service','workload','resource')})}))
         token(root/'operator.token');token(root/'runtime-operator.token')
         definition=dict(name='通用执行验证',role='技术支持',responsibilities='处理登记输入并提供可核验成果（确定性进程，无模型调用）',owner='unassigned',audience='unassigned',capability_refs=['review'],knowledge_refs=[],bindings={'review':dict(profile_id='review',profile_digest=spec.fingerprint(),requires={'e2ag-work':'>=1,<2'})})
-        write(config_path,dict(organization='',state_dir=str(root/'platform'),allowed_origins=['http://localhost:13592','http://127.0.0.1:13592'],operators=[dict(id='local-admin',role='admin',token_file=str(root/'operator.token'))],templates={'technical-support':definition},accounts=accounts,admin=dict(command=[sys.executable,'-m','app.runtime.cli','--database-url',db_url],catalog=str(root/'principals.json'))))
+        write(config_path,dict(organization='',state_dir=str(root/'platform'),allowed_origins=['http://localhost:13592','http://127.0.0.1:13592'],operators=[dict(id='local-admin',role='admin',token_file=str(root/'operator.token'))],templates={'technical-support':definition},accounts=accounts,admin=dict(base_url='http://127.0.0.1:13594',token_file=str(manager_file))))
     config=json.loads(config_path.read_text())
     settings.runtime_console_enabled=True;settings.access_token=(root/'runtime-operator.token').read_text()
     db=Database(db_url);await db.migrate()

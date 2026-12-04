@@ -1,0 +1,9 @@
+import {useState} from 'react';
+import Chevron from '../../components/Chevron';
+import {sections,employeePages} from './routes';
+export default function Navigation({section,en,follow}:{section:string;en:boolean;follow:(event:React.MouseEvent<HTMLAnchorElement>,path:string)=>void}){
+ const [mobileOpen,setMobileOpen]=useState(false);
+ const active=employeePages.has(section);const [collapsedAt,setCollapsedAt]=useState<string|null>(null);const [expanded,setExpanded]=useState(false);const open=active?collapsedAt!==section:expanded;
+ function link(item:typeof sections[number]){return <a key={item.id} className={section===item.id?'active':''} aria-current={section===item.id?'page':undefined} href={item.path} onClick={e=>{follow(e,item.path);if(!e.metaKey&&!e.ctrlKey)setMobileOpen(false);}}>{en?item.en:item.zh}{!item.live&&<small>{en?'Not available':'未开放'}</small>}</a>;}
+ return <><button type="button" className="mobile-navigation-toggle" aria-controls="main-navigation" aria-expanded={mobileOpen} onClick={()=>setMobileOpen(!mobileOpen)}>{en?'Navigation':'导航'} · {sections.find(x=>x.id===section)?.[en?'en':'zh']} <Chevron open={mobileOpen}/></button><nav id="main-navigation" className={mobileOpen?'mobile-open':''} aria-label={en?'Main navigation':'主导航'}>{sections.map(item=>item.id==='employees'?<div className="navigation-group" key="employees"><button type="button" className={active?'current-group':''} aria-expanded={open} aria-controls="employee-navigation" onClick={()=>{if(active)setCollapsedAt(open?section:null);else setExpanded(!open);}}>{en?'Employee management':'员工管理'}<Chevron open={open}/></button><div id="employee-navigation" className="navigation-children" hidden={!open}>{sections.filter(x=>employeePages.has(x.id)).map(link)}</div></div>:employeePages.has(item.id)?null:link(item))}</nav></>;
+}

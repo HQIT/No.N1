@@ -38,16 +38,28 @@ class Access:
         if self.departments is not None and (row is None or not self.allows(row['department_id'])):
             raise AccessDenied('DEPARTMENT_ACCESS_DENIED')
 
+    def visible_member(self, row):
+        return any(self.allows(m['department_id']) for m in row['memberships'])
+
     def require_member(self, organization, member):
-        row = organization.db.execute('SELECT department_id FROM non1_members WHERE id=?', (member,)).fetchone()
-        if self.departments is not None and (row is None or not self.allows(row['department_id'])):
+        if self.departments is not None and not any(self.allows(m['department_id']) for m in organization.memberships(member)):
             raise AccessDenied('DEPARTMENT_ACCESS_DENIED')
 
     def require_member_write(self, organization, member):
         self.require_member(organization, member)
-        # A shared owner/lead can affect employees or departments outside the editor's scope.
+        for m in organization.memberships(member):self.require_department(m['department_id'])
+        # Global edits affect every affiliation and employee/lead reference.
         for row in organization.db.execute('SELECT department_id FROM non1_assignments WHERE owner_id=? UNION SELECT id FROM non1_departments WHERE leader_id=?', (member, member)):
             self.require_department(row[0])
+
+    def member_view(self, organization, member):
+        visible=[m for m in member['memberships'] if self.allows(m['department_id'])]
+        can_edit=self.role=='admin'
+        try:self.require_member_write(organization,member['id'])
+        except AccessDenied:can_edit=False
+        primary=member['department_id'] if self.allows(member['department_id']) else None
+        return dict(member,memberships=visible,primary_department_id=primary,
+                    department_id=primary or visible[0]['department_id'],can_edit=can_edit)
 
     def available_accounts(self, accounts):
         if self.role != 'admin': return []

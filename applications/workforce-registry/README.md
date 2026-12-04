@@ -9,8 +9,7 @@ No.N1 定位为“企业的第 N+1 个部门”，提供客户无关的数字员
 在仓库根目录、独立 Python 3.12 环境中执行：
 
 ```bash
-pip wheel --no-deps sdk/python applications/workforce-registry -w workspace/workforce-dist
-pip install workspace/workforce-dist/dios_sdk-0.1.22-py3-none-any.whl workspace/workforce-dist/dios_workforce_registry-0.7.2-py3-none-any.whl
+pip install -r requirements.txt
 dios-workforce --help
 dios-workitem --help
 ```
@@ -22,6 +21,16 @@ dios-workitem --help
 一个实例服务一家企业。新安装使用空状态目录，管理 API 配置中的 `organization` 留空或省略；管理员认证后在页面填写企业名称完成初始化。已有非空配置首次导入，保留所有既有数据；企业改名通过“企业设置”维护。产品不提供多租户及组织切换。
 
 `PUT /api/v1/organization` 接收 `{ "name": "企业名称", "expected_version": 0 }`；修改时传当前版本。未初始化前业务管理操作返回 `ORGANIZATION_SETUP_REQUIRED`。初始化不会授予 DiOS 执行权限。[完整安装边界与契约](../../docs/design/enterprise-initialization.md)
+
+## 部门兼任与员工建档
+
+成员 API 支持主部门和多条 `memberships` 任职关系，源/目标部门与共享引用统一检查。尚缺执行配置时可通过 `POST /api/v1/employee-drafts` 创建待配置档案；该状态没有执行权限。[接口与权限细则](../../docs/design/member-affiliations.md)
+
+## 岗位模板配置
+
+组织管理员通过 `POST /api/v1/job-templates` 创建模板，通过 `PUT /api/v1/job-templates/{id}` 保存新版本。请求包含 `definition`；更新还须提交读取到的 `expected_version` 配置指纹。`GET /api/v1/job-templates/{id}` 返回当前配置与不可变版本历史。部门管理员和只读账号可以查看共享模板，写入限组织管理员。
+
+部署配置可作为初始模板。首次编辑会保留原配置；随后该模板以 No.N1 数据库中的版本为准。备份需包含注册表 SQLite。修改模板不会修改员工快照或授予执行权限。[字段、版本与历史说明](../../docs/design/template-configuration-history.md)
 
 ## 从模板到任务
 
@@ -49,14 +58,14 @@ dios-workitem --help
 }
 ```
 
-`config.json` 和 token 文件由当前用户拥有，权限设为 `0600`。`admin.command` 使用已部署 DiOS Python 环境的绝对路径，须能导入 `app.runtime.cli`，并指向对应实例的数据库及身份目录。管理员配置只授予运维人员。
+`config.json` 和 token 文件由当前用户拥有，权限设为 `0600`。`admin` 仅配置 DiOS API 地址与独立管理凭据。该主体在 DiOS 中显式授予目标员工的 `principal.read` / `principal.set_enabled`；不使用启动操作员令牌。见[启停对接](../../docs/design/employee-lifecycle-api.md)。
 
 ```json
 {
   "employees": {"employee-001": {"base_url": "http://127.0.0.1:8000", "token_file": "/srv/workforce/secrets/employee-001.token"}},
   "admin": {
-    "command": ["/srv/dios/backend/.venv/bin/python", "-m", "app.runtime.cli", "--database-url", "sqlite+aiosqlite:////srv/dios/state/runtime.sqlite"],
-    "catalog": "/srv/dios/secrets/principals.json"
+    "base_url": "https://dios.example.com",
+    "token_file": "/srv/workforce/secrets/principal-manager.token"
   }
 }
 ```
@@ -218,9 +227,9 @@ dios-workitem --state-dir /srv/workforce/state show --id work-001
 
 每次提交固定发布修订、profile 指纹与幂等键。应答丢失后使用相同 `--key`、输入和目标重试；同键不同内容拒绝。底层执行配置变更返回 `PROFILE_VERSION_CONFLICT`，原请求保留为 pending，可通过 DiOS 历史对账；重新发布后，新业务请求使用新键。
 
-停用先持久化 `disabling`，阻止新任务，再通过 DiOS `identity-update` 禁用专用主体、撤销旧授权。应答丢失可使用原 `--expected-version` 重试；完成后状态为 `disabled`。停用保留历史，不保证已经产生的外部副作用可撤销。重启应用会接续本地记录。重新启用需管理员显式恢复主体并再次发布；旧 Work/Grant 保持撤销。
+停用先持久化 `disabling`，阻止新任务，再通过 DiOS SDK `set_principal_enabled` 禁用专用主体、撤销旧授权。应答丢失可使用原 `--expected-version` 重试；完成后状态为 `disabled`。停用保留历史，不保证已经产生的外部副作用可撤销。重启应用会接续本地记录。重新启用通过同一 SDK 接口确认主体状态，完成新试运行后才能再次发布；旧 Work/Grant 保持撤销。
 
-CLI 进程持有独占锁，授权更新子进程继承同一锁。部署升级先结束当前命令，再切换包；保留状态目录。当前包不提供并发共享 Registry 对象的 Web 服务接口。
+管理写入持有注册表独占锁，Web 服务按既有串行写入规则执行。部署升级先结束当前管理请求，再切换包；保留状态目录及启停意图。
 
 ## 验证
 
@@ -281,7 +290,7 @@ DIOS_SOURCE=/path/to/DiOS PYTHONPATH=/path/to/DiOS/backend \
 
 镜像须已在本机，脚本不拉取或构建镜像。No.N1 API 使用 13593、隔离 DiOS API 使用 13594；一个真实 Docker Worker 处理登记的合成输入，无外部模型调用。管理员凭据文件位置由脚本输出，内容不输出。首次生成 6 个专属验证身份，有效期 7 天；再次运行沿用原配置和历史，不自动重置或延期凭据。现有业务实例不参与此验证。
 
-在页面依次创建部门、添加真人负责人、指定部门负责人、从模板创建员工，完成试运行后启用，再提交一项工作。停用将撤销执行身份，历史仍可查看，已保存观测显示时间。部门停用前应迁移成员并停用所关联的有效员工；成员停用前应交接其负责人引用。
+在页面创建部门、从模板创建一名或多名独立员工，完成试运行后启用，再提交一项工作。停用将撤销执行身份，历史仍可查看，已保存观测显示时间。部门停用前应迁移成员并停用所关联的有效员工；成员停用前应交接其负责人引用。
 
 
 No.N1 前端可独立构建部署，规范页面为 `/`、`/work`、`/employees`、`/organization`，规范 API 为 `/api/v1`。原 `/api/non1` 保留兼容。总览与工作列表读取注册表中的真实执行记录，显示观测时间，不增加模型调用。[地址契约](../../docs/design/non1-uri-contract.md) · [前端部署](../../frontend/README.md)。
@@ -289,3 +298,7 @@ No.N1 前端可独立构建部署，规范页面为 `/`、`/work`、`/employees`
 ## 部门管理范围
 
 服务操作者可配置 `department_ids` 和 `account_ids`，分别限定部门资源与可分配的执行身份。部门管理员管理范围内成员、数字员工和工作，只读角色可查询同范围历史与成果。部门层级调整由组织管理员执行。配置语义、API 拒绝行为及双部门测试见 [部门权限](../../docs/design/department-access.md)。
+
+## 员工生命周期与批量创建
+
+真人负责人为兼容性可选字段，不作为执行资格前提。员工支持新版本编辑、受控停用、重新验证启用、删除和恢复；批量创建逐项返回结果、保留独立身份并支持幂等重试。详见[生命周期与接口](../../docs/design/employee-lifecycle.md)。

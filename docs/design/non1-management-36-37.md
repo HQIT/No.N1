@@ -9,15 +9,15 @@ No.N1 管理部门、真人成员、岗位模板、数字员工和业务历史�
 | [SCIM RFC 7643 §3.1、§4.1、§4.3](https://www.rfc-editor.org/rfc/rfc7643.html) | 稳定 ID、真人成员与服务身份分离、部门和负责人引用 | 本地业务模型；现有 directory-bridge 负责 SCIM 用户/组同步。此 API 不声明为 SCIM 服务端 |
 | [飞书部门资源模型](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/contact-v3/department) | 父部门、负责人、独立部门标识 | 部门形成无环层级，负责人指向现有真人成员 |
 | [Copilot Studio 发布生命周期](https://learn.microsoft.com/en-us/microsoft-copilot-studio/publication-fundamentals-publish-channels) | 配置、试运行、发布与使用分开；固定发布修订 | 员工草稿试运行成功且成果核验后启用 |
-| 既有 DiOS 版本、幂等与 E2AG 契约 | 预期版本校验、原请求重试、独占主体、执行与结果边界撤权 | 复用 SDK、员工注册表和公开管理 CLI |
+| 既有 DiOS 版本、幂等与 E2AG 契约 | 预期版本校验、原请求重试、独占主体、执行与结果边界撤权 | 复用 SDK 与员工注册表，主体启停通过公开 API |
 
-部门层级表示管理归属。运行权限由显式策略决定；部门关系不自动授予运行或成果读取权。真人成员档案与登录账号分开：本期凭据对应受信任管理员/只读操作者，成员记录用于部门负责人和数字员工责任归属。真实 SSO、外部部门目录和可配置业务角色沿 No.N1 #2 后续联验。
+部门层级表示管理归属。运行权限由显式策略决定；部门关系不自动授予运行或成果读取权。真人成员档案与登录账号分开：本期凭据对应受信任管理员/只读操作者，成员记录用于企业成员关系与可选部门负责人；数字员工无必填真人负责人。真实 SSO、外部部门目录和可配置业务角色沿 No.N1 #2 后续联验。
 
 ## 用户路径
 
 ```mermaid
 flowchart LR
-  O[创建部门与真人负责人] --> E[岗位模板创建员工草稿]
+  O[创建部门与岗位模板] --> E[岗位模板创建员工草稿]
   E --> T[独立身份提交试运行]
   T --> D[DiOS E2AG 与真实 Worker]
   D --> V[校验结果状态与成果摘要]
@@ -42,17 +42,17 @@ flowchart LR
 | GET /api/v1/state | 当前组织、部门、成员、员工、模板与未分配执行身份 |
 | POST /departments、PUT /departments/{id} | 新增/更新部门；更新携带 expected_version |
 | POST /members、PUT /members/{id} | 新增/更新真人成员 |
-| POST /employees | 以 key、模板、部门、负责人和独立执行身份建档 |
+| POST /employees | 以 key、模板、部门和独立执行身份建档；owner_id 为兼容性可选字段 |
 | GET /employees/{id}、GET /employees/{id}/inputs | 历史与可用登记输入 |
 | POST /employees/{id}/trial、/publish、/submit、/disable | 试运行、启用、工作提交、停用 |
 | GET /employees/{id}/runs/{run_id} | 验证员工与 Run 关联后查询与校验成果 |
 
 表中简写路径均以 /api/v1 为前缀。所有请求须鉴权；写入须管理员角色、JSON 内容及允许的浏览器来源。请求体限制 64 KiB，响应 no-store。操作记录操作者和资源；账号凭据不进入浏览器或日志。当前服务单进程串行管理写入，持有注册表独占锁；与 CLI 同时写入时明确返回不可用，调用方稍后重试。
 
-管理服务位于独立 `dios-workforce-registry[web]` 包，仅依赖公开 SDK 和管理 CLI。新增业务表使用 `non1_` 前缀，复用上层平台状态目录，保留已有员工、WorkItem 与 Runtime 数据。前端共用基础组件，No.N1 单独构建部署，`/organization`、`/employees` 为真实管理入口；总览与工作页读取真实执行记录。旧 fragment 地址兼容映射见 [地址契约](non1-uri-contract.md)。
+管理服务位于独立 `dios-workforce-registry[web]` 包，仅依赖公开 SDK/API。新增业务表使用 `non1_` 前缀，复用上层平台状态目录，保留已有员工、WorkItem 与 Runtime 数据。前端共用基础组件，No.N1 单独构建部署，`/organization`、`/employees` 为真实管理入口；总览与工作页读取真实执行记录。旧 fragment 地址兼容映射见 [地址契约](non1-uri-contract.md)。
 
 ## 本期边界与验收
 
-首批覆盖本地组织、单一主部门归属、真人负责人、固定岗位模板、预置执行身份、试运行/发布/正式工作/停用。组织目录同步仍采用已有桥接包；自动开通账号、SSO、跨部门细粒度业务权限、岗位模板编辑器及更多 Harness 不在此切片扩项。
+支持单企业组织、成员多部门兼任、固定岗位模板、预置独立执行身份、试运行/发布/正式工作/停用，以及员工编辑、删除恢复和批量创建。详见[员工生命周期](employee-lifecycle.md)。组织目录同步仍采用已有桥接包；自动开通账号、SSO、跨部门细粒度业务权限、岗位模板编辑器及更多 Harness 不在此切片扩项。
 
 验收包括 API 鉴权与只读角色、来源/体积限制、部门循环与版本冲突、有效引用保护、幂等创建及任务、重启连续性、跨员工 Run 拒绝、成果损坏不发布、进行中撤权、真实容器 PID/会话/成果和浏览器全路径。确定性进程用于执行治理验证，不作为模型任务质量证据。

@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: HQIT/DiOS
-          ref: b3c5dc9a581204e69648b6b481e13cf3cf0ca221
+          ref: b1bea986b1b4b507906b77c3553ae7f561cd2e69
           path: .deps/dios
       - run: cmp contracts/v1/domain.schema.json .deps/dios/contracts/v1/domain.schema.json
       - uses: actions/setup-python@v5

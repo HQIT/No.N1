@@ -4,11 +4,11 @@
 
 从组织和岗位出发，创建数字员工，验证能力，交付工作，复核可追溯成果。No.N1 面向企业协作，使用 [DiOS](https://github.com/HQIT/DiOS) 提供的执行、授权、恢复与证据能力。
 
-[企业初始化](docs/design/enterprise-initialization.md) · [组织与员工](docs/design/non1-management-36-37.md) · [部门权限](docs/design/department-access.md) · [标准互联与集成](docs/design/enterprise-directory-integration.md) · [部署](applications/workforce-registry/README.md) · [WBS 与开发计划](https://github.com/HQIT/No.N1/issues/1)
+[岗位、模板与员工](docs/design/jobs-templates-employees.md) · [员工生命周期与批量创建](docs/design/employee-lifecycle.md) · [企业初始化](docs/design/enterprise-initialization.md) · [组织与员工](docs/design/non1-management-36-37.md) · [部门权限](docs/design/department-access.md) · [标准互联与集成](docs/design/enterprise-directory-integration.md) · [部署](applications/workforce-registry/README.md) · [WBS 与开发计划](https://github.com/HQIT/No.N1/issues/1)
 
 ## 从企业开始
 
-每套 No.N1 服务一家企业。新安装业务数据为空，管理员首次登录后初始化企业根组织，再建立部门、成员和数字员工；左侧显示当前企业，不提供多租户或组织切换。企业改名保留稳定身份和历史。成员多部门兼任由 [#10](https://github.com/HQIT/No.N1/issues/10) 推进。
+每套 No.N1 服务一家企业。新安装业务数据为空，管理员首次登录后初始化企业根组织，再建立部门、成员和数字员工；左侧显示当前企业，不提供多租户或组织切换。企业改名保留稳定身份和历史。成员支持一个主部门与多个兼任部门，保留唯一身份，企业人数按人去重；[任职权限与 E2AG 衔接](docs/design/member-affiliations.md)。
 
 ```mermaid
 flowchart LR
@@ -22,7 +22,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
- O[组织与负责人] --> E[创建数字员工]
+ O[组织与岗位模板] --> E[创建数字员工]
  E --> T[试运行与成果核验]
  T --> P[启用员工]
  P --> W[发起工作]
@@ -31,6 +31,44 @@ flowchart LR
 ```
 
 组织管理提供部门导航、上下级调整、负责人配置、人员搜索与调动。创建与编辑统一在右侧抽屉完成，表单独立滚动、保存操作固定在底部。部门和成员可删除到回收站并恢复，关联引用由服务端保护。组织管理员管理全局，部门管理员在获准范围管理成员和数字员工，只读账号查看同范围历史与成果。数字员工使用独立身份和岗位模板，经过真实试运行再启用；工作、运行和成果保持关联，停用沿 E2AG 链路撤销执行权限。
+
+数字员工可先建立“待配置”档案，明确岗位、职责、预期成果和所需资料；配置真实执行能力并完成受控试运行后启用，无需指定真人负责人。人工介入的对象、渠道与流程由企业配置或外部系统提供。
+
+## 一个岗位，多名独立员工
+
+岗位定义共同职责与任职要求，岗位模板保存默认配置，数字员工拥有独立身份与工作历史。左侧“员工管理”包含数字员工、岗位、岗位模板三个独立页面，岗位与模板更新不自动改写已有员工。
+
+从同一岗位模板批量创建，例如五名 Java 程序员。每名员工有独立执行身份、会话、任务与成果；可以一起派工，也可以分别编辑、停用和删除。编辑、配置与历史使用右侧抽屉，删除进入回收站，恢复后保持停用。
+
+```mermaid
+flowchart LR
+ J[岗位：Java 程序员] -->|适用岗位| T[岗位模板：Java 开发配置]
+ J -->|任职| A
+ T --> A[程序员 01]
+ T --> B[程序员 02]
+ T --> C[程序员 03]
+ T --> D[程序员 04]
+ T --> E[程序员 05]
+ A & B & C & D & E --> G[DiOS · 独立身份与会话 · E2AG 授权]
+```
+
+批量创建需要相应数量的可用执行身份；实际并发受 Worker 容量和预算约束。五个独立进程与会话的同时执行已用确定性程序验证。实际 Java 编程需配置相应 Agent、模型及工具。[标准依据、生命周期与 API](docs/design/employee-lifecycle.md)
+
+## 配置可复用，历史可追溯
+
+管理员在岗位模板抽屉中配置职责、服务对象、工作类型、能力与知识引用，以及 DiOS 执行配置。保存生成不可变版本，已有员工继续使用各自的配置快照。员工历史展示配置版本、Run、执行尝试、模型会话及产物指纹，查询不会重新派发任务。
+
+```mermaid
+flowchart LR
+ T1[模板 v1] --> E1[员工独立配置 v1]
+ T1 -->|编辑保存| T2[模板 v2]
+ E1 --> R[Run]
+ R --> A[执行尝试 / Worker / 会话]
+ A --> F[关联产物 / SHA-256]
+ T2 --> E2[新员工创建快照]
+```
+
+侧栏最多两级；详情使用右侧抽屉及页签。岗位、模板、员工各自有稳定 URL，支持浏览器前进后退；窄屏导航折叠。[模板、历史与导航契约](docs/design/template-configuration-history.md) · [管理界面布局](docs/design/management-layout.md)
 
 ## 按部门协作
 
@@ -74,12 +112,12 @@ npm run build
 
 前端产物为 `frontend/dist`，站点根路径 `/`；`/organization`、`/employees` 和 `/work` 分别提供组织、员工和工作入口。反向代理示例见 [nginx 配置](deploy/non1/nginx.conf)。管理服务使用独立配置、数据库和凭据，启动参数及模板示例见 [服务说明](applications/workforce-registry/README.md)。
 
-当前管理员使用预置身份，DiOS 公共管理 CLI 承担受信管理桥接；远程管理桥接、真实企业目录与 SSO 联验仍是开放项。当前目录桥接已覆盖已知资源的 SCIM 生命周期与权限映射，完整 HR 部门导入需要目标系统适配。
+当前管理员使用预置身份。员工运行与启停均通过 DiOS SDK；启停使用限定主体的管理凭据、版本检查和持久回执，断开响应后可沿原意图接续。E2AG 撤权由 DiOS 执行。[配置与恢复](docs/design/employee-lifecycle-api.md)。真实企业目录与 SSO 联验仍是开放项。当前目录桥接已覆盖已知资源的 SCIM 生命周期与权限映射，完整 HR 部门导入需要目标系统适配。
 
 ## 验证与计划
 
 [GitHub Issues](https://github.com/HQIT/No.N1/issues/1) 统一管理 WBS、执行顺序、依赖与验收。当前管理交互及删除恢复见 [#7](https://github.com/HQIT/No.N1/issues/7)，登录见 [#8](https://github.com/HQIT/No.N1/issues/8)，标准目录互联见 [#9](https://github.com/HQIT/No.N1/issues/9)。[抽屉与删除契约](docs/design/management-interactions.md)。
 
-跨仓库 CI 固定 [DiOS 契约版本](contracts/dios.lock.json)，验证员工生命周期、WorkItem、E2AG 撤权及目录同步。本轮部门权限及管理流程 14 项通过，含真实 Docker 执行；前端 15 项测试、构建、Lint 与浏览器路径通过。[验证证据](docs/design/evidence/department-access-20261204.json)。完整员工/WorkItem 回归由契约 CI 执行，目录桥接沿用既有 42 项验证。真实业务验收、企业 SSO 及外部目录连通性分别记录在任务中。
+跨仓库 CI 固定 [DiOS 契约版本](contracts/dios.lock.json)，验证员工生命周期、WorkItem、E2AG 撤权及目录同步。岗位、模板和员工边界的 33 项后端回归、16 项前端测试、构建、Lint 与浏览器路径通过，[验证证据](docs/evidence/job-catalog-20261204.json)。既有原生五进程/E2AG 和目录桥接证据沿用；真实业务、SSO、外部目录及主体管理 API/SDK 替换分别在原任务中验收。
 
 [组织与身份 #2](https://github.com/HQIT/No.N1/issues/2) · [数字员工 #3](https://github.com/HQIT/No.N1/issues/3) · [WorkItem #4](https://github.com/HQIT/No.N1/issues/4) · [运营 #5](https://github.com/HQIT/No.N1/issues/5)
