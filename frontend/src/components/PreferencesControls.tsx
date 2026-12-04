@@ -17,21 +17,24 @@ function ThemeIcon({theme}: {theme: Theme}) {
 export default function PreferencesControls() {
   const p = usePreferences();
   const themeId = useId();
+  const languageId = useId();
   const zh = p.locale === "zh";
   return <div className="preferences-controls" role="group" aria-label={zh ? "显示与语言" : "Appearance and language"}>
-    <div className="theme-preference">
-      <span id={themeId} className="theme-title">{zh ? "主题" : "Theme"}</span>
-      <div className="theme-segments" role="radiogroup" aria-labelledby={themeId}>
-        {themes.map(option => <label key={option.value} className="theme-option">
-          <input type="radio" name={themeId} value={option.value} checked={p.theme === option.value} onChange={() => p.setTheme(option.value)}/>
-          <span><ThemeIcon theme={option.value}/>{zh ? option.zh : option.en}</span>
-        </label>)}
-      </div>
+    <div className="preference-segments theme-segments" role="radiogroup" aria-label={zh ? "主题" : "Theme"}>
+      {themes.map(option => <label key={option.value} className="preference-option" title={zh ? option.zh : option.en}>
+        <input type="radio" name={themeId} value={option.value} aria-label={zh ? option.zh : option.en} checked={p.theme === option.value} onChange={() => p.setTheme(option.value)}/>
+        <span><ThemeIcon theme={option.value}/></span>
+      </label>)}
     </div>
-    <label><span>{zh ? "语言" : "Language"}</span>
-      <select aria-label={zh ? "语言" : "Language"} value={p.language} onChange={e => p.setLanguage(e.target.value as Language)}>
-        <option value="auto">Auto</option><option value="zh">中文</option><option value="en">English</option>
-      </select>
-    </label>
+    <div className="preference-segments" role="radiogroup" aria-label={zh ? "语言" : "Language"}>
+      {([
+        {value: "auto", label: zh ? "自动" : "Auto", title: zh ? "跟随浏览器语言" : "Browser language"},
+        {value: "zh", label: "中", title: "中文"},
+        {value: "en", label: "EN", title: "English"},
+      ] satisfies {value: Language; label: string; title: string}[]).map(option => <label key={option.value} className="preference-option" title={option.title}>
+        <input type="radio" name={languageId} value={option.value} aria-label={option.title} checked={p.language === option.value} onChange={() => p.setLanguage(option.value)}/>
+        <span>{option.label}</span>
+      </label>)}
+    </div>
   </div>;
 }
