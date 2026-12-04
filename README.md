@@ -72,7 +72,7 @@ flowchart LR
 
 ## 按部门协作
 
-登录接入复用统一 IdP：身份服务管理账号与密码，No.N1 按稳定身份映射组织管理员、部门管理员和只读成员。Authlib OIDC 客户端、服务端会话与 CSRF 校验已实现；真实统一 IdP 联调仍在 [#8](https://github.com/HQIT/No.N1/issues/8) 收尾。[登录架构与部署配置](docs/design/oidc-login.md)
+登录接入复用统一 IdP：身份服务管理账号与密码，No.N1 按稳定身份映射组织管理员、部门管理员和只读成员。已接通统一 hqit IdP 的真实账号登录与 SSO，支持服务端会话、到期失效、退出和未授权账号换号重试。[登录架构与部署配置](docs/design/oidc-login.md) · [真实联调证据](docs/qualification/oidc-client-20261205.md)
 
 ```mermaid
 flowchart LR

@@ -15,7 +15,8 @@ from joserfc import jwt
 from joserfc.jwk import RSAKey
 
 from dios_workforce.service import create_app
-from dios_workforce.oidc import SessionStore
+from dios_workforce.oidc import SessionStore, OIDCLogin
+from dios_workforce.registry import RegistryError
 
 
 class OIDCLoginTests(unittest.IsolatedAsyncioTestCase):
@@ -148,6 +149,32 @@ class OIDCLoginTests(unittest.IsolatedAsyncioTestCase):
         await self.start()
         self.assertIn('ACCOUNT_NOT_AUTHORIZED', (await self.callback()).headers['location'])
         self.assertIsNone(self.client.cookies.get('non1_session'))
+
+    async def test_explicit_private_development_origin(self):
+        self.config['oidc'].update(issuer='http://172.26.169.42:18286', allow_loopback_http=True)
+        with self.assertRaises(RegistryError):
+            OIDCLogin(self.config)
+        self.config['oidc']['development_http_origins'] = ['http://172.26.169.42:18286']
+        client = OIDCLogin(self.config)
+        client.validate_url('http://172.26.169.42:18286/userinfo')
+        for url in ('http://172.26.169.42:18287/userinfo', 'http://172.26.169.43:18286/userinfo',
+                    'http://evil.example/userinfo', 'http://user@172.26.169.42:18286/userinfo'):
+            with self.subTest(url=url), self.assertRaises(RegistryError):client.validate_url(url)
+        self.config['oidc']['allow_loopback_http'] = False
+        with self.assertRaises(RegistryError):OIDCLogin(self.config)
+        self.config['oidc']['allow_loopback_http'] = True
+        self.config['oidc']['development_http_origins'] = ['http://8.8.8.8']
+        with self.assertRaises(RegistryError):OIDCLogin(self.config)
+
+    async def test_standard_reauthentication_prompt(self):
+        await self.login()
+        response = await self.client.get('/api/v1/auth/login', params={'prompt':'login','next':'/employees'})
+        query = parse_qs(urlsplit(response.headers['location']).query)
+        self.assertEqual(query['prompt'], ['login'])
+        self.assertEqual(query['code_challenge_method'], ['S256'])
+        self.assertEqual((await self.client.get('/api/v1/state')).status_code, 401)
+        ordinary = await self.client.get('/api/v1/auth/login')
+        self.assertNotIn('prompt', parse_qs(urlsplit(ordinary.headers['location']).query))
 
     async def test_revocation_outage_and_userinfo_subject_mismatch(self):
         await self.login()

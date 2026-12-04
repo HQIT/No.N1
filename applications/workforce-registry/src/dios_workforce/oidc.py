@@ -2,6 +2,7 @@
 import hashlib
 from contextlib import contextmanager
 import hmac
+import ipaddress
 import json
 import math
 import os
@@ -86,6 +87,20 @@ class OIDCLogin:
         self.issuer = cfg['issuer']
         self.public_url = cfg['public_url']
         self.local_http = cfg.get('allow_loopback_http', False) is True
+        self.development_origins = cfg.get('development_http_origins', [])
+        check(isinstance(self.development_origins, list) and len(self.development_origins) <= 8
+              and (self.local_http or not self.development_origins), 'INVALID_DEVELOPMENT_ORIGINS')
+        for origin in self.development_origins:
+            parsed = urlsplit(origin)
+            try:
+                address = ipaddress.ip_address(parsed.hostname or '')
+                private = any(address in ipaddress.ip_network(network) for network in
+                              ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7'))
+            except ValueError:
+                private = False
+            check(private and parsed.scheme == 'http' and not parsed.path and not parsed.query
+                  and not parsed.fragment and not parsed.username and not parsed.password,
+                  'INVALID_DEVELOPMENT_ORIGINS')
         self.validate_url(self.issuer)
         self.validate_url(self.public_url)
         check(urlsplit(self.public_url).path in ('', '/') and not self.public_url.endswith('/'), 'OIDC_PUBLIC_ORIGIN_REQUIRED')
@@ -113,7 +128,8 @@ class OIDCLogin:
         p = urlsplit(value)
         check(bool(p.hostname) and not p.username and not p.password and not p.query and not p.fragment
               and (p.scheme == 'https' or (self.local_http and p.scheme == 'http'
-                   and p.hostname in ('localhost', '127.0.0.1', '::1'))), 'OIDC_HTTPS_REQUIRED')
+                   and (p.hostname in ('localhost', '127.0.0.1', '::1')
+                        or p.scheme + '://' + p.netloc in self.development_origins))), 'OIDC_HTTPS_REQUIRED')
 
     async def metadata(self):
         metadata = await self.client.load_server_metadata()
@@ -174,10 +190,14 @@ class OIDCLogin:
             request.scope['session'] = {}
             try:
                 await self.metadata()
-                response = await self.client.authorize_redirect(request, self.callback)
+                options = {'prompt': 'login'} if request.query_params.get('prompt') == 'login' else {}
+                response = await self.client.authorize_redirect(request, self.callback, **options)
             except (httpx.HTTPError, OAuthError, JoseError, ValueError, KeyError, RegistryError):
                 raise HTTPException(503, 'IDENTITY_UNAVAILABLE')
             self.store.delete(request.cookies.get(self.transaction_cookie))
+            if options:
+                self.store.delete(request.cookies.get(self.cookie))
+                response.delete_cookie(self.cookie, path='/')
             pending = self.store.put('login', dict(state=request.session, next=self.return_path(request.query_params.get('next'))), time.time() + 300)
             self.set_cookie(response, self.transaction_cookie, pending, 300)
             return response

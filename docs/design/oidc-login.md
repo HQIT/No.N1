@@ -35,7 +35,7 @@ No.N1 使用 Authlib 的 OIDC 客户端，不实现账号认证或令牌签发�
 
 ## 部署配置
 
-在统一 IdP 注册机密客户端 `non1`。HTTPS 部署回调示例：`https://non1.example.com/api/v1/auth/callback`。开发环境可显式启用回环 HTTP，issuer 和 public_url 的主机都必须是 localhost 或回环地址。`public_url` 是固定的应用 Origin，不从请求的 Host 或转发头推导。
+在统一 IdP 注册机密客户端 `non1`。HTTPS 部署回调示例：`https://non1.example.com/api/v1/auth/callback`。开发环境可显式启用回环 HTTP；WSL 内网地址还须逐项登记 `development_http_origins`，精确匹配协议、IP 和端口，仅接受 RFC 1918 / IPv6 ULA 内网 IP。其他 HTTP Origin 均拒绝。`public_url` 是固定的应用 Origin，不从请求的 Host 或转发头推导。
 
 在管理服务配置中增加：
 
@@ -57,7 +57,7 @@ No.N1 使用 Authlib 的 OIDC 客户端，不实现账号认证或令牌签发�
 
 该片段合并到原配置，保留原来的 `state_dir`、`accounts`、`admin` 和模板设置。凭据及配置文件使用服务用户所有、0600 权限；状态目录使用 0700。安装 Web 依赖：`pip install './applications/workforce-registry[web]'`。同源反向代理转发 `/api/v1/auth/*` 和现有 `/api/v1/*` 至 No.N1 API，不记录回调 query 或认证头。
 
-本地联调的 public_url 为 `http://localhost:13592`，回调固定为 `http://localhost:13592/api/v1/auth/callback`，另设 `allow_loopback_http: true`。真实部署使用 HTTPS。
+本地联调的 public_url 为 `http://localhost:13592`，回调固定为 `http://localhost:13592/api/v1/auth/callback`，另设 `allow_loopback_http: true`。现有 WSL IdP 使用 `http://172.26.169.42:18286`，仅在本地部署配置中将此完整 Origin 加入 `development_http_origins`。该地址依赖本机 WSL 网络，正式交付使用稳定 HTTPS 地址。生产配置移除两项开发 HTTP 设置。
 
 `oidc_subject` 必须来自当前 issuer 的稳定主体标识。未知主体没有权限，不按用户名或邮箱自动合并。更换 issuer 时显式核对主体映射。`id` 继续作为业务审计身份，原有部门、员工和工作历史保持关联。设置 operator 的 `enabled: false` 后，加载新配置即可拒绝该主体；会话不会覆盖最新角色或部门范围。
 
@@ -68,7 +68,7 @@ No.N1 使用 Authlib 的 OIDC 客户端，不实现账号认证或令牌签发�
 | 接口 | 作用 |
 |---|---|
 | `GET /api/v1/auth/session` | 登录模式、认证状态、会话有效期和 CSRF 值；不返回身份令牌 |
-| `GET /api/v1/auth/login?next=/organization` | 发起标准登录；返回地址限本站相对路径 |
+| `GET /api/v1/auth/login?next=/organization` | 发起标准登录；返回地址限本站相对路径；可加 `prompt=login` 要求重新认证 |
 | `GET /api/v1/auth/callback` | 单次处理授权码回调，成功返回原页面 |
 | `POST /api/v1/auth/logout` | 结束应用会话；JSON 请求，校验 Origin 和 X-CSRF-Token |
 
@@ -78,9 +78,9 @@ No.N1 的浏览器身份不会传给 DiOS 充当员工执行凭据。员工启�
 
 ## 接入进度
 
-No.N1 客户端协议、权限及浏览器状态测试已通过。统一 hqit IdP 的 RS256/JWKS 版本、客户端注册与真实账号登录联调仍待原身份服务话题交付。现有开发实例继续使用原凭据登录；测试夹具仅证明客户端行为，不作为统一身份服务交付。
+现有开发实例已接通统一 hqit IdP 的 RS256/JWKS 服务和真实账号。管理员按固定 subject 映射到原 `local-admin`，保持原业务审计身份；未映射账号被拒绝后，页面提供“更换账号登录”，使用标准 `prompt=login` 重新认证。账号密码仍由统一 IdP 管理，No.N1 未导入账号数据库。
 
-完成联调后，先核验现有 operator 与 IdP subject 对应关系，再启用 OIDC 配置。回滚可移除 oidc 段并保留原 token_file；不修改组织数据或员工身份。进度以 [#8](https://github.com/HQIT/No.N1/issues/8) 为准。
+当前提供方令牌有效期为 5 分钟，No.N1 会话随之到期，重新登录可复用仍有效的 IdP SSO 会话。身份服务版本由原仓库维护和发布。新部署先核验 operator 与 IdP subject 对应关系，再启用 OIDC；回滚可移除 oidc 段并保留原 token_file，不修改组织数据或员工身份。[真实联调证据](../qualification/oidc-client-20261205.md) · [#8](https://github.com/HQIT/No.N1/issues/8)
 
 ## 依据
 
