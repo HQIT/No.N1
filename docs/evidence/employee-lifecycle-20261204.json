@@ -1,0 +1,303 @@
+{
+  "employees": [
+    "employee-0cc708e86429c173ab14146b6cde7c0d",
+    "employee-b6b39a56980d164460e49d62d686cd28",
+    "employee-fb7481ea614612bce9f4becfd81d8a65",
+    "employee-3ad74b4ea4afddbe0e98066b1d795ae1",
+    "employee-6552dc29c10b7331ed4750448440d80d"
+  ],
+  "runs": [
+    {
+      "run_id": "0f365024-6ca6-4ba4-8c24-50d47a76cf4b",
+      "key": "trial:employee-0cc708e86429c173ab14146b6cde7c0d:trial-1"
+    },
+    {
+      "run_id": "cd1da5c1-8597-4235-8181-da4996dd8495",
+      "key": "trial:employee-b6b39a56980d164460e49d62d686cd28:trial-1"
+    },
+    {
+      "run_id": "dad7bdec-e5af-4151-bbaa-89079593ff29",
+      "key": "trial:employee-fb7481ea614612bce9f4becfd81d8a65:trial-1"
+    },
+    {
+      "run_id": "1770b313-3c92-4e84-89d8-e878b669a96a",
+      "key": "trial:employee-3ad74b4ea4afddbe0e98066b1d795ae1:trial-1"
+    },
+    {
+      "run_id": "19790eac-c349-422f-84d2-9326fead4c7b",
+      "key": "trial:employee-6552dc29c10b7331ed4750448440d80d:trial-1"
+    }
+  ],
+  "attempts": [
+    {
+      "id": "4039b5a0-6ca8-4ebc-a798-4af6532733c6",
+      "run_id": "0f365024-6ca6-4ba4-8c24-50d47a76cf4b",
+      "worker_id": "0ecfe056-9d8c-44b1-a848-d6ce43e4cefa",
+      "worker_instance": "4ac76907-c567-4a71-a60c-c913495a0731",
+      "epoch": 1,
+      "authorization_epoch": 1,
+      "lease_until": 1796383679.5239992,
+      "state": "completed",
+      "session_id": "657f0b86-0fef-45ed-8057-49dd2edb819f",
+      "process_id": 2257947,
+      "process_instance": "469ba3c1bde670fd88bfbd855e3b73cdcb4269d1df1935c49d559194a920a3b3:2026-12-04T11:26:59.725250608Z",
+      "last_sequence": 4,
+      "report_digest": "f66372078ac26666a85399ad50624afe00be38911d2eafe67f4a2d5b29c297ac",
+      "remote": {
+        "launch": {
+          "adapter": "local-docker-v1",
+          "handle": "4039b5a0-6ca8-4ebc-a798-4af6532733c6",
+          "profile_digest": "b99b5a755d0aebf960c1ce23a5f4b368e9924cdf115b02a69a20a9fbf6fec66e",
+          "profile_id": "review",
+          "worker_boot_id": "5dbdb147-dd0a-4b44-80d6-d7ec5194e9fe"
+        },
+        "runtime": {
+          "handle": "4039b5a0-6ca8-4ebc-a798-4af6532733c6",
+          "state": "exited",
+          "alive": false,
+          "pid": null,
+          "process_instance": "469ba3c1bde670fd88bfbd855e3b73cdcb4269d1df1935c49d559194a920a3b3:2026-12-04T11:26:59.725250608Z",
+          "exit_code": 0,
+          "health": "not_configured",
+          "runtime_host": "c55a125f-8dbf-4d27-a387-f254b34e4b47",
+          "adapter": "local-docker-v1",
+          "worker_boot_id": "5dbdb147-dd0a-4b44-80d6-d7ec5194e9fe",
+          "observed_at": 1796383624.352981
+        }
+      },
+      "error": null,
+      "last_output_at": null,
+      "started_at": 1796383617.3559964,
+      "finished_at": 1796383626.3680174
+    },
+    {
+      "id": "0d6a0ffb-4599-4a70-84f2-2fc98cc11748",
+      "run_id": "cd1da5c1-8597-4235-8181-da4996dd8495",
+      "worker_id": "e44f8002-8a82-44aa-9b1e-c6270f8fb693",
+      "worker_instance": "61401191-3eff-47ff-a7ec-e826394f794d",
+      "epoch": 1,
+      "authorization_epoch": 1,
+      "lease_until": 1796383679.6669877,
+      "state": "completed",
+      "session_id": "df635502-d68b-49ea-836e-468e4258ebc8",
+      "process_id": 2258005,
+      "process_instance": "4d9f3f640c446eb305effa7a6329826428624d29d62f4f81ed2b24ddf210547c:2026-12-04T11:26:59.867175448Z",
+      "last_sequence": 4,
+      "report_digest": "6a61830bbdcc56aac72ac7030869d8748daa298e40339007f5c84e545beba794",
+      "remote": {
+        "launch": {
+          "adapter": "local-docker-v1",
+          "handle": "0d6a0ffb-4599-4a70-84f2-2fc98cc11748",
+          "profile_digest": "b99b5a755d0aebf960c1ce23a5f4b368e9924cdf115b02a69a20a9fbf6fec66e",
+          "profile_id": "review",
+          "worker_boot_id": "5dbdb147-dd0a-4b44-80d6-d7ec5194e9fe"
+        },
+        "runtime": {
+          "handle": "0d6a0ffb-4599-4a70-84f2-2fc98cc11748",
+          "state": "exited",
+          "alive": false,
+          "pid": null,
+          "process_instance": "4d9f3f640c446eb305effa7a6329826428624d29d62f4f81ed2b24ddf210547c:2026-12-04T11:26:59.867175448Z",
+          "exit_code": 0,
+          "health": "not_configured",
+          "runtime_host": "c55a125f-8dbf-4d27-a387-f254b34e4b47",
+          "adapter": "local-docker-v1",
+          "worker_boot_id": "5dbdb147-dd0a-4b44-80d6-d7ec5194e9fe",
+          "observed_at": 1796383624.830991
+        }
+      },
+      "error": null,
+      "last_output_at": null,
+      "started_at": 1796383617.463982,
+      "finished_at": 1796383626.9820154
+    },
+    {
+      "id": "6cad5b6c-228f-4918-a312-223f9f7ef29c",
+      "run_id": "dad7bdec-e5af-4151-bbaa-89079593ff29",
+      "worker_id": "42ccb1c7-1973-4ab5-9b69-8f3402d04220",
+      "worker_instance": "e0256cc5-8b32-4bdc-8017-18edcca10b77",
+      "epoch": 1,
+      "authorization_epoch": 1,
+      "lease_until": 1796383679.7250037,
+      "state": "completed",
+      "session_id": "3e7add12-a09a-4185-93b5-69e9936217c7",
+      "process_id": 2258044,
+      "process_instance": "42db3180762a205594ec3f363fedd2c40ff8156c47bbe8995557ede94762782d:2026-12-04T11:26:59.929454662Z",
+      "last_sequence": 4,
+      "report_digest": "5993782b692c19c9295e23d5c8e0cc3f2523da988eaf4921232b68f8ccfe04b0",
+      "remote": {
+        "launch": {
+          "adapter": "local-docker-v1",
+          "handle": "6cad5b6c-228f-4918-a312-223f9f7ef29c",
+          "profile_digest": "b99b5a755d0aebf960c1ce23a5f4b368e9924cdf115b02a69a20a9fbf6fec66e",
+          "profile_id": "review",
+          "worker_boot_id": "5dbdb147-dd0a-4b44-80d6-d7ec5194e9fe"
+        },
+        "runtime": {
+          "handle": "6cad5b6c-228f-4918-a312-223f9f7ef29c",
+          "state": "exited",
+          "alive": false,
+          "pid": null,
+          "process_instance": "42db3180762a205594ec3f363fedd2c40ff8156c47bbe8995557ede94762782d:2026-12-04T11:26:59.929454662Z",
+          "exit_code": 0,
+          "health": "not_configured",
+          "runtime_host": "c55a125f-8dbf-4d27-a387-f254b34e4b47",
+          "adapter": "local-docker-v1",
+          "worker_boot_id": "5dbdb147-dd0a-4b44-80d6-d7ec5194e9fe",
+          "observed_at": 1796383624.442017
+        }
+      },
+      "error": null,
+      "last_output_at": null,
+      "started_at": 1796383617.6369846,
+      "finished_at": 1796383626.492016
+    },
+    {
+      "id": "c1c89313-d59a-455e-8b46-6ad1c5aad12d",
+      "run_id": "1770b313-3c92-4e84-89d8-e878b669a96a",
+      "worker_id": "76e20d63-b6c9-4497-9610-4878f71b9da2",
+      "worker_instance": "04daa92f-4a79-495d-a7c2-51e318452de8",
+      "epoch": 1,
+      "authorization_epoch": 1,
+      "lease_until": 1796383679.7810082,
+      "state": "completed",
+      "session_id": "9fb1a572-f668-4c70-ab34-d6b6646d78c0",
+      "process_id": 2258096,
+      "process_instance": "219910f2c7acba5d78bbc8467958e28367ba93f9c992fe6c15ec506f278e4f95:2026-12-04T11:27:00.023385496Z",
+      "last_sequence": 4,
+      "report_digest": "69ce27c565e8ae6a04fd24e31b5e410d96dba4226e9bf890d96d160124db9edb",
+      "remote": {
+        "launch": {
+          "adapter": "local-docker-v1",
+          "handle": "c1c89313-d59a-455e-8b46-6ad1c5aad12d",
+          "profile_digest": "b99b5a755d0aebf960c1ce23a5f4b368e9924cdf115b02a69a20a9fbf6fec66e",
+          "profile_id": "review",
+          "worker_boot_id": "5dbdb147-dd0a-4b44-80d6-d7ec5194e9fe"
+        },
+        "runtime": {
+          "handle": "c1c89313-d59a-455e-8b46-6ad1c5aad12d",
+          "state": "exited",
+          "alive": false,
+          "pid": null,
+          "process_instance": "219910f2c7acba5d78bbc8467958e28367ba93f9c992fe6c15ec506f278e4f95:2026-12-04T11:27:00.023385496Z",
+          "exit_code": 0,
+          "health": "not_configured",
+          "runtime_host": "c55a125f-8dbf-4d27-a387-f254b34e4b47",
+          "adapter": "local-docker-v1",
+          "worker_boot_id": "5dbdb147-dd0a-4b44-80d6-d7ec5194e9fe",
+          "observed_at": 1796383624.6210144
+        }
+      },
+      "error": null,
+      "last_output_at": null,
+      "started_at": 1796383617.8750038,
+      "finished_at": 1796383626.7320065
+    },
+    {
+      "id": "3a056cbd-7d41-4465-970e-211e426cc3a9",
+      "run_id": "19790eac-c349-422f-84d2-9326fead4c7b",
+      "worker_id": "313f01a4-c132-4412-ab46-e5f072411a60",
+      "worker_instance": "c122660f-b654-48f1-a395-c9ab3ba8ca94",
+      "epoch": 1,
+      "authorization_epoch": 1,
+      "lease_until": 1796383679.8520198,
+      "state": "completed",
+      "session_id": "5fb3e4fa-675b-4962-ada1-9056e9972911",
+      "process_id": 2258135,
+      "process_instance": "54ce600d45991caa3e5051796393c0c8a2c712f44aec8428644f3ee2135b1e6a:2026-12-04T11:27:00.076138051Z",
+      "last_sequence": 4,
+      "report_digest": "2620643fb0591d44758f8d2a44db3c134a2f4358117a90fd03c4f16e833fac78",
+      "remote": {
+        "launch": {
+          "adapter": "local-docker-v1",
+          "handle": "3a056cbd-7d41-4465-970e-211e426cc3a9",
+          "profile_digest": "b99b5a755d0aebf960c1ce23a5f4b368e9924cdf115b02a69a20a9fbf6fec66e",
+          "profile_id": "review",
+          "worker_boot_id": "5dbdb147-dd0a-4b44-80d6-d7ec5194e9fe"
+        },
+        "runtime": {
+          "handle": "3a056cbd-7d41-4465-970e-211e426cc3a9",
+          "state": "exited",
+          "alive": false,
+          "pid": null,
+          "process_instance": "54ce600d45991caa3e5051796393c0c8a2c712f44aec8428644f3ee2135b1e6a:2026-12-04T11:27:00.076138051Z",
+          "exit_code": 0,
+          "health": "not_configured",
+          "runtime_host": "c55a125f-8dbf-4d27-a387-f254b34e4b47",
+          "adapter": "local-docker-v1",
+          "worker_boot_id": "5dbdb147-dd0a-4b44-80d6-d7ec5194e9fe",
+          "observed_at": 1796383624.7209935
+        }
+      },
+      "error": null,
+      "last_output_at": null,
+      "started_at": 1796383618.1009934,
+      "finished_at": 1796383626.8379807
+    }
+  ],
+  "timings": [
+    {
+      "evidence": [
+        "fixture:input"
+      ],
+      "execution_finished_at": 1796383623.8915474,
+      "execution_started_at": 1796383619.8914034,
+      "summary": "Java role fixture"
+    },
+    {
+      "evidence": [
+        "fixture:input"
+      ],
+      "execution_finished_at": 1796383624.0273044,
+      "execution_started_at": 1796383620.0270963,
+      "summary": "Java role fixture"
+    },
+    {
+      "evidence": [
+        "fixture:input"
+      ],
+      "execution_finished_at": 1796383624.0803978,
+      "execution_started_at": 1796383620.0802057,
+      "summary": "Java role fixture"
+    },
+    {
+      "evidence": [
+        "fixture:input"
+      ],
+      "execution_finished_at": 1796383624.1884286,
+      "execution_started_at": 1796383620.1882746,
+      "summary": "Java role fixture"
+    },
+    {
+      "evidence": [
+        "fixture:input"
+      ],
+      "execution_finished_at": 1796383624.2221642,
+      "execution_started_at": 1796383620.2220175,
+      "summary": "Java role fixture"
+    }
+  ],
+  "synthetic": true,
+  "process_overlap_seconds": 3.67,
+  "verification": {
+    "backend_distinct_cases": 30,
+    "frontend_cases": 16,
+    "build": "TypeScript and Vite passed",
+    "browser": [
+      "draft create without owner",
+      "edit and version increment",
+      "delete and restore",
+      "create five Java role employees",
+      "dispatch five distinct tasks",
+      "stop and prepare reactivation",
+      "trial gate after reactivation"
+    ],
+    "conditions": "Synthetic isolated identities and input; real Docker processes, DiOS Worker, authorization middleware, E2AG and admin CLI. No model quality claim."
+  },
+  "source_sha256": {
+    "applications/workforce-registry/src/dios_workforce/registry.py": "fcb6b6366cb84be7107f5c06a66ecf04509c6976654f950b3aa80aca0e5c8f38",
+    "applications/workforce-registry/src/dios_workforce/employee_lifecycle.py": "e82bc654e5e07d3966a0f417c96271b5538d113e555b71c207f7d1e01e619dc8",
+    "applications/workforce-registry/src/dios_workforce/service.py": "6ca7ed0dc511ffd2651a919351885a5eb64da31bb4718ea5355eeb0029e16355",
+    "applications/workforce-registry/tests/test_employee_lifecycle.py": "a96add113248914b29282b174f14829487521b83e8c82740cdd43b165e72bc79"
+  }
+}

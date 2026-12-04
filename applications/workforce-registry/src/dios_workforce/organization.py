@@ -27,6 +27,7 @@ class Organization:
         CREATE TABLE IF NOT EXISTS non1_requests (
           key TEXT PRIMARY KEY, employee TEXT NOT NULL, revision INTEGER NOT NULL,
           kind TEXT NOT NULL, request TEXT NOT NULL, run_id TEXT, observation TEXT, observed_at REAL);
+        CREATE TABLE IF NOT EXISTS non1_activation_checks (employee TEXT PRIMARY KEY, min_request_rowid INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS non1_audit (
           id INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT NOT NULL, action TEXT NOT NULL,
           resource TEXT NOT NULL, detail TEXT NOT NULL, at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
@@ -37,6 +38,8 @@ class Organization:
             name = 'non1_' + table
             if 'deleted_at' not in {r[1] for r in self.db.execute('PRAGMA table_info(' + name + ')')}:
                 self.db.execute('ALTER TABLE ' + name + ' ADD COLUMN deleted_at TEXT')
+        if 'deleted_at' not in {r[1] for r in self.db.execute('PRAGMA table_info(non1_employee_drafts)')}:
+            self.db.execute('ALTER TABLE non1_employee_drafts ADD COLUMN deleted_at TEXT')
         # Preserve stable member IDs; legacy department_id remains the primary affiliation.
         self.db.execute("INSERT OR IGNORE INTO non1_memberships(member_id,department_id) SELECT id,department_id FROM non1_members")
         self.db.commit()
@@ -100,7 +103,8 @@ class Organization:
 
     def eligible(self, employee):
         row=self.assignment(employee)
-        self.active('departments', row['department_id']);self.active('members',row['owner_id'])
+        self.active('departments', row['department_id'])
+        check(self.r.get(employee)['state'] != 'deleted', 'EMPLOYEE_DELETED')
         return row
 
     def save_department(self, value, actor, id=None):
@@ -200,13 +204,14 @@ class Organization:
 
     def employee_draft(self, id):
         row=self.db.execute('SELECT * FROM non1_employee_drafts WHERE employee=?',(id,)).fetchone()
-        return dict(id=row['employee'],key=row['key'],version=row['version'],state='preparing',**json.loads(row['definition'])) if row else None
+        return dict(id=row['employee'],key=row['key'],version=row['version'],state='deleted' if row['deleted_at'] else 'preparing',deleted_at=row['deleted_at'],**json.loads(row['definition'])) if row else None
 
     def employee_drafts(self):
         return [self.employee_draft(r[0]) for r in self.db.execute('SELECT employee FROM non1_employee_drafts WHERE employee NOT IN (SELECT id FROM employees) ORDER BY rowid')]
 
     def save_employee_draft(self, id, value, actor):
         old=self.employee_draft(id)
+        check(not old or not old['deleted_at'],'EMPLOYEE_DELETED')
         content={k:v for k,v in value.items() if k not in ('key','expected_version')}
         with self.db:
             check(not self.db.execute('SELECT 1 FROM employees WHERE id=?',(id,)).fetchone(),'EMPLOYEE_ALREADY_BOUND')

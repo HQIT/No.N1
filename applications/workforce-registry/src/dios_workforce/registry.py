@@ -32,8 +32,9 @@ def digest(value): return hashlib.sha256(encoded(value).encode()).hexdigest()
 def definition(value):
     fields = {"name", "role", "responsibilities", "owner", "audience", "capability_refs", "knowledge_refs", "bindings"}
     check(isinstance(value, dict) and set(value) == fields and len(encoded(value).encode()) <= 65536, "INVALID_DEFINITION")
-    for key in ("name", "role", "responsibilities", "owner", "audience"):
+    for key in ("name", "role", "responsibilities", "audience"):
         check(isinstance(value[key], str) and 0 < len(value[key]) <= 2000, "INVALID_DEFINITION")
+    check(value["owner"] is None or isinstance(value["owner"], str), "INVALID_DEFINITION")
     for key in ("capability_refs", "knowledge_refs"):
         check(isinstance(value[key], list) and len(value[key]) <= 64, "INVALID_REFERENCES")
         for ref in value[key]: identifier(ref)
@@ -146,7 +147,7 @@ class Registry:
                 revision = 1
             else:
                 check(previous["version"] == expected_version, "EMPLOYEE_VERSION_CONFLICT")
-                check(previous["state"] != "disabling", "EMPLOYEE_DISABLE_PENDING")
+                check(previous["state"] not in ("disabling", "enabling", "deleted"), "EMPLOYEE_DISABLE_PENDING")
                 check(identity is None or encoded(identity) == previous["identity"], "EMPLOYEE_IDENTITY_IMMUTABLE")
                 revision = previous["draft"] + 1
                 self.db.execute("UPDATE employees SET draft=?,version=version+1 WHERE id=?", (revision, employee))
@@ -161,7 +162,7 @@ class Registry:
     async def publish(self, employee, client, *, expected_version):
         row = self.get(employee)
         check(row["version"] == expected_version, "EMPLOYEE_VERSION_CONFLICT")
-        check(row["state"] != "disabling", "EMPLOYEE_DISABLE_PENDING")
+        check(row["state"] in ("draft", "active"), "EMPLOYEE_NOT_ACTIVE")
         report = await validate(self.revision(employee, row["draft"]), client, json.loads(row["identity"]))
         with self.db:
             self.db.execute("UPDATE employees SET active=draft,state='active',version=version+1 WHERE id=?", (employee,))
@@ -200,6 +201,7 @@ class Registry:
     async def disable(self, employee, admin, *, expected_version):
         row = self.get(employee)
         check(row["version"] == expected_version, "EMPLOYEE_VERSION_CONFLICT")
+        check(row["state"] != "deleted", "EMPLOYEE_DELETED")
         if row["state"] == "disabled": return row
         identity = json.loads(row["identity"])
         if row["state"] != "disabling":

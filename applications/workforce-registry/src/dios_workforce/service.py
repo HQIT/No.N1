@@ -52,7 +52,7 @@ class Employee(Strict):
     key: str=Field(min_length=1,max_length=120,pattern=r"^[a-zA-Z0-9._-]+$")
     name: str=Field(min_length=1,max_length=120)
     department_id: str
-    owner_id: str
+    owner_id: str|None=None
     template: str
     account: str
 class Version(Strict):
@@ -151,7 +151,7 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
                 employee_drafts=[d for d in o.employee_drafts() if (access.departments is None if d['department_id'] is None else access.allows(d['department_id']))],
                 deleted_departments=[dict(x,parent_id=x['parent_id'] if access.allows(x['parent_id']) else None,leader_id=None) for x in all_departments if x['deleted_at']] if access.manage_hierarchy else [],
                 deleted_members=[x for x in all_members if x['deleted_at']] if access.role=='admin' else [],
-                templates=[dict(id=k,name=v['name'],role=v['role']) for k,v in config['templates'].items()],
+                templates=[dict(id=k,**{f:v[f] for f in ('name','role','responsibilities')}) for k,v in config['templates'].items()],
                 accounts=[k for k in access.available_accounts(config['accounts']) if k not in used],
                 work=o.work(employee_ids),work_total=o.work_count(employee_ids))
 
@@ -224,14 +224,16 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
     async def employee(value:Employee,who=Depends(actor)):
         async with state(who) as (r,o,access):
             access.require_department(value.department_id)
-            access.require_member(o,value.owner_id)
+            if value.owner_id:access.require_member(o,value.owner_id)
             access.require_account(value.account,config['accounts'])
-            o.active('departments',value.department_id);o.active('members',value.owner_id)
+            o.active('departments',value.department_id)
+            if value.owner_id:o.active('members',value.owner_id)
             check(value.template in config['templates'],'TEMPLATE_NOT_FOUND')
             id='employee-'+hashlib.sha256(value.key.encode()).hexdigest()[:32]
             template=dict(config['templates'][value.template])
             prepared=o.employee_draft(id)
             if prepared:
+                check(not prepared['deleted_at'],'EMPLOYEE_DELETED')
                 if prepared['department_id'] is None:access.require_hierarchy()
                 else:access.require_department(prepared['department_id'])
                 check(value.draft_version==prepared['version'],'EMPLOYEE_VERSION_CONFLICT')
@@ -245,7 +247,7 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
                 check(json.loads(previous['identity'])==identity and r.revision(id,1)==definition,'IDEMPOTENCY_CONFLICT')
                 assigned=r.db.execute('SELECT * FROM non1_assignments WHERE employee=?',(id,)).fetchone()
                 if assigned:
-                    check(assigned['account']==value.account and assigned['department_id']==value.department_id and assigned['owner_id']==value.owner_id,'IDEMPOTENCY_CONFLICT')
+                    check(assigned['account']==value.account and assigned['department_id']==value.department_id and assigned['owner_id']==(value.owner_id or ''),'IDEMPOTENCY_CONFLICT')
                     return dict(r.get(id),assignment=dict(assigned))
             else:
                 check(not r.db.execute('SELECT 1 FROM non1_assignments WHERE account=?',(value.account,)).fetchone(),'ACCOUNT_ALREADY_ASSIGNED')
@@ -253,7 +255,7 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
                 r.revise(id,tid,1,dict(name=value.name,owner=value.owner_id,audience=value.department_id),expected_version=0,identity=identity)
             # A retry with the same key repairs a crash between registry creation and organization linkage.
             with r.db:
-                r.db.execute('INSERT INTO non1_assignments VALUES (?,?,?,?)',(id,value.department_id,value.owner_id,value.account))
+                r.db.execute('INSERT INTO non1_assignments VALUES (?,?,?,?)',(id,value.department_id,value.owner_id or '',value.account))
                 o.audit(who,'employee.created',id,value.model_dump())
             return dict(r.get(id),assignment=o.assignment(id))
 
@@ -322,7 +324,7 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
             access.require_employee(o,id)
             a=o.eligible(id);row=r.get(id)
             check(row['version']==value.expected_version,'EMPLOYEE_VERSION_CONFLICT')
-            trials=r.db.execute("SELECT run_id FROM non1_requests WHERE employee=? AND revision=? AND kind='trial' ORDER BY rowid DESC",(id,row['draft'])).fetchall()
+            trials=r.db.execute("SELECT run_id FROM non1_requests WHERE employee=? AND revision=? AND kind='trial' AND rowid>COALESCE((SELECT min_request_rowid FROM non1_activation_checks WHERE employee=?),0) ORDER BY rowid DESC",(id,row['draft'],id)).fetchall()
             check(trials and trials[0]['run_id'],'SUCCESSFUL_TRIAL_REQUIRED')
             detail=await observe(r,o,id,trials[0]['run_id'])
             check(detail['state']=='succeeded','SUCCESSFUL_TRIAL_REQUIRED')
@@ -351,6 +353,8 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
             result=await r.disable(id,admin_factory(config['admin'],identity['scope'],r),expected_version=value.expected_version)
             with r.db:o.audit(who,'employee.disabled',id,dict(version=result['version']))
             return result
+    from .employee_lifecycle import install
+    install(router, state, actor, client, admin_factory, config, employee)
     app.include_router(router,prefix="/api/v1")
     app.include_router(router,prefix="/api/non1",include_in_schema=False)
     return app

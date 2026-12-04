@@ -4,7 +4,7 @@
 
 从组织和岗位出发，创建数字员工，验证能力，交付工作，复核可追溯成果。No.N1 面向企业协作，使用 [DiOS](https://github.com/HQIT/DiOS) 提供的执行、授权、恢复与证据能力。
 
-[企业初始化](docs/design/enterprise-initialization.md) · [组织与员工](docs/design/non1-management-36-37.md) · [部门权限](docs/design/department-access.md) · [标准互联与集成](docs/design/enterprise-directory-integration.md) · [部署](applications/workforce-registry/README.md) · [WBS 与开发计划](https://github.com/HQIT/No.N1/issues/1)
+[员工生命周期与批量创建](docs/design/employee-lifecycle.md) · [企业初始化](docs/design/enterprise-initialization.md) · [组织与员工](docs/design/non1-management-36-37.md) · [部门权限](docs/design/department-access.md) · [标准互联与集成](docs/design/enterprise-directory-integration.md) · [部署](applications/workforce-registry/README.md) · [WBS 与开发计划](https://github.com/HQIT/No.N1/issues/1)
 
 ## 从企业开始
 
@@ -22,7 +22,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
- O[组织与负责人] --> E[创建数字员工]
+ O[组织与岗位模板] --> E[创建数字员工]
  E --> T[试运行与成果核验]
  T --> P[启用员工]
  P --> W[发起工作]
@@ -32,7 +32,23 @@ flowchart LR
 
 组织管理提供部门导航、上下级调整、负责人配置、人员搜索与调动。创建与编辑统一在右侧抽屉完成，表单独立滚动、保存操作固定在底部。部门和成员可删除到回收站并恢复，关联引用由服务端保护。组织管理员管理全局，部门管理员在获准范围管理成员和数字员工，只读账号查看同范围历史与成果。数字员工使用独立身份和岗位模板，经过真实试运行再启用；工作、运行和成果保持关联，停用沿 E2AG 链路撤销执行权限。
 
-数字员工可先建立“待配置”档案，明确岗位、职责、预期成果和所需资料；绑定真人负责人、真实执行能力并完成受控试运行后启用。
+数字员工可先建立“待配置”档案，明确岗位、职责、预期成果和所需资料；配置真实执行能力并完成受控试运行后启用，无需指定真人负责人。人工介入的对象、渠道与流程由企业配置或外部系统提供。
+
+## 一个岗位，多名独立员工
+
+从同一岗位模板批量创建，例如五名 Java 程序员。每名员工有独立执行身份、会话、任务与成果；可以一起派工，也可以分别编辑、停用和删除。编辑、配置与历史使用右侧抽屉，删除进入回收站，恢复后保持停用。
+
+```mermaid
+flowchart LR
+ T[Java 程序员模板] --> A[程序员 01]
+ T --> B[程序员 02]
+ T --> C[程序员 03]
+ T --> D[程序员 04]
+ T --> E[程序员 05]
+ A & B & C & D & E --> G[DiOS · 独立身份与会话 · E2AG 授权]
+```
+
+批量创建需要相应数量的可用执行身份；实际并发受 Worker 容量和预算约束。五个独立进程与会话的同时执行已用确定性程序验证。实际 Java 编程需配置相应 Agent、模型及工具。[标准依据、生命周期与 API](docs/design/employee-lifecycle.md)
 
 ## 按部门协作
 
