@@ -33,7 +33,7 @@ class ResourceTransport:
         return {'content':[{'type':'text','text':json.dumps(value)}],'isError':False}
 
 OBSERVATIONS=[]
-ROOT=Path(__file__).resolve().parents[3]
+ROOT=Path(os.environ["DIOS_SOURCE"]).resolve()
 
 
 @unittest.skipUnless(os.environ.get('DIOS_WORKITEM_TEST_IMAGE'),'explicit local image required')

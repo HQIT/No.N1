@@ -2,12 +2,14 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+DIOS = Path(os.environ["DIOS_SOURCE"]).resolve()
 
 
 def main():
@@ -16,10 +18,11 @@ def main():
     args = parser.parse_args()
     output = Path(args.output).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    sys.path[:0] = [str(ROOT / "backend"), str(ROOT / "backend/tests"),
+    sys.path[:0] = [str(DIOS / "backend"), str(DIOS / "backend/tests"),
                    str(ROOT / "applications/directory-bridge/tests")]
     import dios_directory.mapping as installed
     assert not Path(installed.__file__).resolve().is_relative_to(ROOT / "applications"), "Install the wheel first"
+    os.environ["PYTHONPATH"]=str(DIOS/"backend")+os.pathsep+os.environ.get("PYTHONPATH", "")
     loader = unittest.TestLoader()
     suite = loader.loadTestsFromNames(["test_mapping", "test_sync", "test_runtime_integration", "test_principal_updates"])
     cases = []
@@ -51,7 +54,7 @@ def main():
               "tests_run": result.testsRun, "cases": cases,
               "application": "dios-directory-bridge==0.2.0",
               "installed_module_sha256": hashlib.sha256(Path(installed.__file__).read_bytes()).hexdigest(),
-              "source_hashes": {p: hashlib.sha256((ROOT/p).read_bytes()).hexdigest() for p in sources},
+              "source_hashes": {p: hashlib.sha256(((DIOS if p.startswith(('backend/','sdk/','cli/')) else ROOT)/p).read_bytes()).hexdigest() for p in sources},
               "conditions": {"database": "isolated temporary SQLite", "identity": "synthetic independent principals",
                              "worker_adapter": "deterministic test adapter; no external model",
                              "administration": "real subprocess identity-policy/identity-update CLI",

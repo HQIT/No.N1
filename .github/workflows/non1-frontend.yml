@@ -3,7 +3,7 @@ on:
   pull_request:
     paths: ['frontend/**', '.github/workflows/non1-frontend.yml']
   push:
-    branches: [feat/lightweight-runtime-32]
+    branches: [main]
     paths: ['frontend/**', '.github/workflows/non1-frontend.yml']
   workflow_dispatch:
 permissions:
@@ -23,6 +23,6 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npm run test:non1
+      - run: npm test
       - run: npm run build:non1
-      - run: npx eslint src/Non1App.tsx src/non1-main.tsx src/apps/workforce/WorkforcePage.tsx src/apps/workforce/routes.ts vite.config.ts
+      - run: npx eslint src/Non1App.tsx src/main.tsx src/apps/workforce vite.config.ts

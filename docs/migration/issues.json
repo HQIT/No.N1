@@ -1,0 +1,12 @@
+{
+  "repository": "HQIT/DiOS",
+  "destination": "HQIT/No.N1",
+  "issues": {
+    "19": 1,
+    "36": 2,
+    "37": 3,
+    "40": 4,
+    "43": 5
+  },
+  "method": "GitHub issue transfer; comments, state and Project items retained; original URLs redirect"
+}

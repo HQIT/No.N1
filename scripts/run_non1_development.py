@@ -9,6 +9,7 @@ from pathlib import Path
 import secrets
 import sys
 import time
+sys.path.insert(0,str(Path(os.environ["DIOS_SOURCE"]).resolve()/"backend"))
 import uvicorn
 from fastapi import FastAPI
 from app.config import settings
@@ -22,7 +23,7 @@ from app.runtime.work_authorizations import WorkAuthorizationVerifier
 from app.services.task_console import TaskConsole
 from dios_workforce.service import create_app
 
-ROOT=Path(__file__).resolve().parents[1]
+ROOT=Path(os.environ["DIOS_SOURCE"]).resolve()
 def write(path,value):
     path.write_text(json.dumps(value,ensure_ascii=False,indent=2));path.chmod(0o600)
 def token(path):

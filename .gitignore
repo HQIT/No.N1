@@ -1,25 +1,9 @@
-.cursor/
+.venv/
+.deps/
+workspace/
 __pycache__/
 *.pyc
-*.db
-.venv/
-node_modules/
+*.egg-info/
+build/
 dist/
 .env
-workspace/
-
-# 视频素材构建缓存
-scripts/.venv-video/
-docs/video-assets/.assemble-work/
-docs/video-assets/.assemble-segments/
-docs/video-assets/.tmp-terminal/
-docs/video-assets/audio/.tts-parts/
-docs/video-assets/segments/.cache/
-docs/video-assets/recordings/.tmp-*/
-docs/video-assets/DiOS-intro-draft*.mp4
-.dios_demogo_seed.json
-
-# Independent Python SDK/application builds
-*.egg-info/
-sdk/python/build/
-applications/*/build/

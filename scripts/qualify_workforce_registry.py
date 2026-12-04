@@ -9,6 +9,7 @@ import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+DIOS = Path(os.environ["DIOS_SOURCE"]).resolve()
 
 
 def main():
@@ -16,11 +17,11 @@ def main():
     parser.add_argument('--output',required=True)
     parser.add_argument('--native-image',help='existing Docker image for isolated JSONL/ACP joint acceptance')
     args=parser.parse_args(); output=Path(args.output).resolve(); output.mkdir(parents=True,exist_ok=True)
-    os.environ['PYTHONPATH']=str(ROOT/'backend')+os.pathsep+os.environ.get('PYTHONPATH','')
+    os.environ['PYTHONPATH']=str(DIOS/'backend')+os.pathsep+os.environ.get('PYTHONPATH','')
     import dios_workforce.registry as installed
     assert not Path(installed.__file__).resolve().is_relative_to(ROOT/'applications'), 'Install the wheel first'
-    sys.path[:0]=[str(ROOT/'applications/workforce-registry/tests'),str(ROOT/'backend'),
-                  str(ROOT/'backend/tests'),str(ROOT/'sdk/python/tests')]
+    sys.path[:0]=[str(ROOT/'applications/workforce-registry/tests'),str(DIOS/'backend'),
+                  str(DIOS/'backend/tests'),str(DIOS/'sdk/python/tests')]
     names=['test_management.ManagementTests','test_registry','test_runtime_integration','test_workitems','test_rework','test_groups','test_interventions','test_compensations','test_takeover_joint']
     if args.native_image:
         os.environ['DIOS_WORKITEM_TEST_IMAGE']=args.native_image
@@ -65,7 +66,7 @@ def main():
         'tests_run':result.testsRun,'skipped':len(result.skipped),'duration_seconds':round(time.time()-start,3),
         'application':'dios-workforce-registry==0.7.1','sdk':'dios-sdk==0.1.22','cases':cases,
         'installed_module_sha256':hashlib.sha256(Path(installed.__file__).read_bytes()).hexdigest(),
-        'source_hashes':{p:hashlib.sha256((ROOT/p).read_bytes()).hexdigest() for p in sources},
+        'source_hashes':{p:hashlib.sha256(((DIOS if p.startswith(('backend/','sdk/','cli/')) else ROOT)/p).read_bytes()).hexdigest() for p in sources},
         'conditions':{'identity':'synthetic dedicated principals; independent application SQLite',
             'worker':'real Worker; deterministic adapter plus isolated Docker JSONL/ACP processes when native-image is set; no model call',
             'compensation':'explicit independent work, live source settlement, E2AG dispatch and approval, fresh artifact access and separate human decisions',

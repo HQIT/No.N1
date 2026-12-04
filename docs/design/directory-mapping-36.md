@@ -2,7 +2,7 @@
 
 ## 目标与边界
 
-上层平台把目录成员关系映射为已登记 DiOS 主体的权限，DiOS 在执行时继续校验 E2AG。组织、部门、岗位、目录连接配置归独立平台；DiOS 保有认证主体、版本、动作和资源权限。对应 #36 / S01-1，沿用 [ADR 0011](../adr/0011-capability-only-platform-boundary.md)。
+上层平台把目录成员关系映射为已登记 DiOS 主体的权限，DiOS 在执行时继续校验 E2AG。组织、部门、岗位、目录连接配置归独立平台；DiOS 保有认证主体、版本、动作和资源权限。对应 #36 / S01-1，沿用 [ADR 0011](https://github.com/HQIT/DiOS/blob/b3c5dc9/docs/adr/0011-capability-only-platform-boundary.md)。
 
 ```mermaid
 flowchart LR

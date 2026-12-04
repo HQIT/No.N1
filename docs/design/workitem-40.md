@@ -154,4 +154,4 @@ flowchart LR
 
 [人工接管与审批证据](evidence/workitem-interventions-40-20261128.json)、[返工证据](evidence/workitem-rework-40-20261128.json)、[多岗位证据](evidence/workitem-groups-40-20261128.json)持续复用。SDK 和 DiOS 运行时契约未改；实际 Harness 与外部环境资格保持原专项记录。
 
-#40 原五条工程验收均通过，工程任务结项；用户业务接受单独记录。G05 迟到完成回调与人工复核补充测试通过，见[证据](evidence/human-takeover-joint-20261128.json)。#29 已按本期通用范围结项；#59/#60 独立承担持续评审范围、覆盖账本与旧系统适配。底座完成 63/79；[本期七项接受清单](../planning/closure-scope-20261128.md)统一列出实际交付和剩余条件。
+#40 原五条工程验收均通过，工程任务结项；用户业务接受单独记录。G05 迟到完成回调与人工复核补充测试通过，见[证据](https://github.com/HQIT/DiOS/blob/b3c5dc9/docs/design/evidence/human-takeover-joint-20261128.json)。#29 已按本期通用范围结项；#59/#60 独立承担持续评审范围、覆盖账本与旧系统适配。底座完成 63/79；[本期七项接受清单](https://github.com/HQIT/DiOS/blob/b3c5dc9/docs/planning/closure-scope-20261128.md)统一列出实际交付和剩余条件。

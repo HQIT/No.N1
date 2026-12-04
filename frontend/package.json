@@ -1,8 +1,8 @@
 {
-  "name": "dios-frontend",
+  "name": "non1-frontend",
   "private": true,
   "version": "0.1.0",
-  "description": "Agentic OS for Teams Management Web UI",
+  "description": "No.N1 digital workforce service platform",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,9 +10,10 @@
     "lint": "eslint .",
     "test:workbench": "node --test tests/workbench-model.test.mjs",
     "preview": "vite preview",
-    "dev:non1": "vite --mode non1",
-    "build:non1": "tsc -b && vite build --mode non1",
-    "test:non1": "node --test tests/non1-routes.test.mjs"
+    "dev:non1": "vite",
+    "build:non1": "tsc -b && vite build",
+    "test:non1": "node --test tests/non1-routes.test.mjs",
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@dagrejs/dagre": "^2.0.4",

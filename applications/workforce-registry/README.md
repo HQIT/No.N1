@@ -267,8 +267,8 @@ non1-server --config /srv/non1/non1.json --port 13593
 首轮本地运行可使用隔离验证环境：
 
 ```bash
-PYTHONPATH=backend:sdk/python/src:applications/workforce-registry/src \
-  backend/.venv/bin/python scripts/run_non1_development.py \
+DIOS_SOURCE=/path/to/DiOS PYTHONPATH=/path/to/DiOS/backend \
+  .venv/bin/python scripts/run_non1_development.py \
   --state-dir "$PWD/workspace/non1-development" \
   --image dios-backend:tool-deadline-20261128
 ```
@@ -278,4 +278,4 @@ PYTHONPATH=backend:sdk/python/src:applications/workforce-registry/src \
 在页面依次创建部门、添加真人负责人、指定部门负责人、从模板创建员工，完成试运行后启用，再提交一项工作。停用将撤销执行身份，历史仍可查看，已保存观测显示时间。部门停用前应迁移成员并停用所关联的有效员工；成员停用前应交接其负责人引用。
 
 
-No.N1 前端可独立构建部署，规范页面为 `/`、`/work`、`/employees`、`/organization`，规范 API 为 `/api/v1`。原 `/api/non1` 保留兼容。总览与工作列表读取注册表中的真实执行记录，显示观测时间，不增加模型调用。[地址契约](../../docs/design/non1-uri-contract.md) · [前端部署](../../frontend/README.md#non1-独立入口)。
+No.N1 前端可独立构建部署，规范页面为 `/`、`/work`、`/employees`、`/organization`，规范 API 为 `/api/v1`。原 `/api/non1` 保留兼容。总览与工作列表读取注册表中的真实执行记录，显示观测时间，不增加模型调用。[地址契约](../../docs/design/non1-uri-contract.md) · [前端部署](../../frontend/README.md)。

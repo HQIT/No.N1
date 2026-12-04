@@ -1,174 +1,55 @@
-# DiOS
+# No.N1
 
-### 让不同 Agent 在统一权限、预算与恢复机制下工作
+### 数字员工服务平台 · 企业的第 N+1 个部门
 
-DiOS 是业务无关的开源 **Agent OS**：接入智能体与工具，持久调度任务，在实际执行处校验授权，保留会话、结果与证据。上层平台和应用通过 API、SDK 与事件使用这些能力。
+从组织和岗位出发，创建数字员工，验证能力，交付工作，复核可追溯成果。No.N1 面向企业协作，使用 [DiOS](https://github.com/HQIT/DiOS) 提供的执行、授权、恢复与证据能力。
 
-**接入不同 Harness · E2AG 执行治理 · 持久任务与恢复 · 共享资源预算 · 可追溯成果**
+[组织与员工](docs/design/non1-management-36-37.md) · [OA / HR 对接](docs/design/enterprise-directory-integration.md) · [部署](applications/workforce-registry/README.md) · [任务计划](docs/planning/capability-wbs.md)
 
-[架构与原理](#架构与原理) · [实际效果](#实际效果) · [开始使用](#开始使用) · [工程路线](docs/planning/capability-wbs.md)
-
-## 为什么需要 Agent OS
-
-当 Agent 从一次对话进入长期业务运行，管理者需要知道：谁在执行、可以访问什么、用了多少资源、故障后如何接续，以及结果来自哪里。
-
-| 你关心的事 | DiOS 提供的能力 |
-| --- | --- |
-| 现有 Agent 能否接入 | ACP、A2A 与适配器契约；Harness 保留自己的执行循环 |
-| 授权、审批是否真的生效 | E2AG 在任务准入、工具派发、结果接受与恢复边界校验；撤权后拒绝后续动作 |
-| 多个 Agent 会不会重复工作或争抢额度 | 幂等任务、独占租约、执行代次、共享并发额度和消费预留 |
-| 断网或 Worker 退出后怎么办 | 保留执行现场与未知状态，恢复时对账；可验证的完整结果优先复用 |
-| 能否解释一个结果 | Run → Attempt → Session → Artifact，关联来源、工具调用、审批和用量记录 |
-| 应用如何持续演进 | 独立应用包、版本化接口；底座、上层平台、客户应用分别部署与升级 |
-
-## 架构与原理
-
-### 四层职责，能力复用
-
-```mermaid
-flowchart TB
-    A[客户应用系统<br/>销售服务 · 工程协同<br/>教育服务 · 更多应用]
-    P[No.N1 · 企业的第 N+1 个部门<br/>员工与岗位 · 人工协作<br/>业务工作流]
-    D[DiOS · 通用能力底座<br/>任务与事件 · E2AG 治理<br/>身份 · 资源 · 预算<br/>执行恢复 · 对象证据<br/>能力注册 · 运行观测]
-    I[Infrastructure<br/>Linux / WSL · 容器 · K8s<br/>存储与网络]
-    H[Agentic Harness<br/>Cursor · Codex<br/>DeepSeek Harness<br/>DiAgent]
-    T[能力生态<br/>MCP Servers<br/>Skills · Plugins]
-    A --> P
-    P -->|版本化 API / SDK / 事件| D
-    A -.直接组合能力.-> D
-    D -->|调度与生命周期| I
-    D <-->|ACP / A2A / 适配器| H
-    D <-->|登记 · 授权 · 调用| T
-    style D fill:#eaf1ff,stroke:#4263eb,stroke-width:3px,color:#14244d
-```
-
-组织、岗位、客户、项目和业务流程由上层产品定义；DiOS 管理主体、资源引用、执行授权与运行状态。**No.N1** 是客户无关的数字员工平台，定位为“企业的第 N+1 个部门”；客户应用承载各自业务。应用也可直接组合 DiOS 能力。[能力边界与独立部署](docs/adr/0011-capability-only-platform-boundary.md)
-
-### 一项任务怎样成为可治理的执行
-
-```mermaid
-flowchart TB
-    S[API / 事件 / 定时触发] --> R[持久任务<br/>固定输入与幂等键]
-    R --> G[E2AG 授权<br/>资源与预算准入]
-    G --> W[独立 Worker<br/>Harness 执行]
-    W --> C[受控工具调用<br/>权限 / 审批 / 撤权重检]
-    C --> O[结果校验<br/>产物 · 来源 · 用量]
-    W -->|退出或失联| U[保留 Attempt 与预算<br/>对账执行状态]
-    U -->|核验原会话和结果| O
-    U -->|确认可安全重试并重新授权| G
-    style G fill:#eaf1ff,stroke:#4263eb,color:#14244d
-    style C fill:#eaf1ff,stroke:#4263eb,color:#14244d
-```
-
-逻辑任务、执行尝试、Worker 进程和模型会话分别记录。失联时保留未确认执行及预算占用；租约和执行代次控制所有权，旧执行者的写入被拒绝。E2AG 将动作绑定到工作、尝试、会话、资源和授权版本，审批与恢复继续受当前权限约束。[执行模型](docs/design/domain-api-contract-v1.md) · [E2AG 集成](docs/design/e2ag-agent-integration.md)
-
-## 实际效果
-
-### No.N1：从组织建档到受控工作
-
-No.N1 的组织与员工页面已接入独立管理服务：创建部门与真人负责人，从岗位模板建立数字员工，完成真实试运行后启用，再发起工作、查看成果和停用。员工停用沿 DiOS 的 E2AG 链路撤销执行权限，历史持续保留。
+## 一项工作如何落地
 
 ```mermaid
 flowchart LR
-  A[部门与负责人] --> B[员工草稿]
-  B --> C[真实试运行与成果核验]
-  C --> D[启用与工作执行]
-  D --> E[停用撤权 · 历史保留]
+ O[组织与负责人] --> E[创建数字员工]
+ E --> T[试运行与成果核验]
+ T --> P[启用员工]
+ P --> W[发起工作]
+ W --> R[成果复核 / 退回返工]
+ R --> H[历史与证据]
 ```
 
-[打开与部署 No.N1](applications/workforce-registry/README.md#non1-组织与员工管理-web-入口) · [组织模型、标准依据与能力边界](docs/design/non1-management-36-37.md)。本地验证使用真实容器进程和合成输入；当前管理员入口使用预置独立身份，企业目录/SSO 与业务角色仍按计划联验。
+组织管理提供部门导航、上下级调整、负责人配置、人员搜索与调动。数字员工使用独立身份和岗位模板，经过真实试运行再启用；工作、运行和成果保持关联，停用沿 E2AG 链路撤销执行权限。
 
+## 架构
 
-以下为真实 Console 的合成任务与演示数据界面。
+```mermaid
+flowchart TB
+ A[客户应用系统] --> N[No.N1 数字员工服务平台]
+ N -->|版本化 API / Python SDK| D[DiOS Agent OS]
+ D --> I[Infrastructure · Linux / 容器 / K8s]
+ D --> H[Agentic Harness 与工具]
+ N --> S[平台数据库 · 组织 / 员工 / 工作项]
+ D --> E[E2AG · 准入 / 执行 / 工具 / 结果授权]
+```
 
-### 统一发现与管理能力
-
-MCP、Skills、Plugins 和受控能力包集中管理；查看来源、版本、依赖、许可证及准入状态，再为任务授权使用。
-
-![能力注册表：MCP、Skills、Plugins 与受控能力包](docs/design/evidence/package-catalog-zh-light-20261126.png)
-
-### 在任务旁看到预算与授权
-
-任务详情集中展示阶段、观测新鲜度、用量预留、工具次数和工作授权。父子任务共享预算，管理者可查看约束与撤销授权。Console 支持 Light / Dark / Auto 和中英文，默认随系统主题、浏览器语言。
-
-![任务详情：共享预算、执行状态与 E2AG 授权](docs/design/evidence/task-tree-budget-20261126.png)
-
-### 从结果回到执行与来源
-
-在同一任务下查看执行与会话、工具与审批、成果对象、知识来源和用量报告；来源和版本引用支持继续追溯。
-
-![任务证据：执行、工具、成果与来源关联](docs/design/evidence/run-evidence-20261126.png)
-
-### 可复核的工程场景
-
-| 场景 | 已验证的效果 | 证据 |
-| --- | --- | --- |
-| 跨主机身份与 E2AG | 两台 Linux/WSL 主机间权限隔离、凭据撤销、实际工具拦截通过 | [双机验证](docs/design/identity-access-qualification-33.md) |
-| 企业目录到执行权限 | 独立目录桥接包在线同步受管身份；部门隔离、移组/停用拦截、限流与中断恢复、旧授权拒绝，42 项测试通过 | [目录授权接入](docs/design/directory-mapping-36.md) |
-| Worker 故障与资源预算 | 双机共享预算、Worker 退出后原尝试恢复、网络重连与离线撤权通过 | [预算与恢复](docs/design/resource-recovery-45.md) |
-| 外部智能体执行 | Cursor ACP 首条任务、审批、工具、报告与恢复路径已有真实执行证据 | [Harness 治理](docs/design/review-harness-58.md) |
-| 数字员工到可追溯任务 | 独立员工注册包共享岗位模板、发布绑定执行版本、关联真实任务；停用触发 E2AG 撤权 | [员工发布与任务闭环](docs/design/workforce-registry-37.md) |
-| 从执行结果到业务确认 | WorkItem 关联员工、Run 与成果；人工退回后新建返工轮次，逐轮保留目标、成果和决策，撤权后拒绝后续动作 | [工作项、返工与人工确认](docs/design/workitem-40.md) |
-| 多岗位共同完成一项工作 | 父项固定分工，子项独立执行、返工和确认；父级逐项核验成果权限后汇总复核 | [多岗位协作](docs/design/workitem-40.md#多岗位拆分与父级复核) |
-| 执行异常时人工接管 | 先等待原执行结束，迟到完成回调拒绝采纳并保留待复核内容；人工处理后交回新轮，审批与业务确认独立保留 | [接管与审批关联](docs/design/workitem-40.md#人工接管与审批关联) |
-| 已产生副作用后需要补偿 | 独立补偿任务经过 E2AG 与工具审批；原记录保留，补偿成果和原工作项分别人工复核 | [补偿与业务关闭](docs/design/workitem-40.md#显式补偿与业务关闭) |
-| 应用独立交付 | 参考应用通过公开 SDK/API 接入，独立打包、升级与回滚 | [应用契约](docs/design/application-contract-47.md) |
-
-不同 Harness 的协议和控制能力存在差异，按[接入能力矩阵](docs/design/agent-integration-capability-matrix.md)逐项验证。平台预算预留约束派发额度；供应商费用硬上限需要对应通道支持。高可用、完整跨节点故障矩阵和规模容量按[既定路线](ROADMAP.md)持续推进。
-
-企业目录中的调岗和停用通过独立[目录桥接包](applications/directory-bridge/README.md)在线对账、发布，再由 DiOS 的 E2AG 执行门禁生效。部门、岗位规则与同步账本留在上层；故障后复核目录并接续未确认变更。当前在线验证使用本地 SCIM 测试服务，企业真实目录与 SSO 联验暂缓。
-
-### 上层员工服务如何使用底座
-
-[数字员工注册包](applications/workforce-registry/README.md)提供“岗位模板 → 员工修订 → 受控发布 → 任务与成果 → 停用撤权”的可运行 CLI。员工档案保存在独立平台库中，执行通过公开 SDK/API 进入 DiOS；发布固定执行配置版本，后台配置变更会被拒绝。两名员工共享模板仍使用独立权限，重启应用后历史持续保留。
-
-上层 **WorkItem** 将“任务运行成功”接到“业务确认完成”：创建工作项、固定员工发布版本、关联成果，再由独立复核人明确确认。人工确认会重新核验当前成果权限与内容完整性；执行状态、业务状态和历史决策分别保存。需要补偿时，独立执行补偿任务，保留原历史并经人工复核后关闭。[运行示例与状态图](docs/design/workitem-40.md)
-
-当前底座基线完成 **66/79**。本期剩余 4 项安全与发布接受工作，物理环境与容量相关的 9 项延期；多 Harness 接入保留，运行中跨实现交接作为后续候选。[本期交付范围与接受清单](docs/planning/closure-scope-20261128.md) · [Docker / 采集器 / Harness 工程结项](docs/engineering/engineering-closure-20261128.md) · [人在回路验收：操作、观察与证据](docs/engineering/hil-acceptance.md)
-
-
-人工退回可进入下一轮执行。同一工作项下，每轮拥有独立 Run 和 E2AG 授权，历史目标、员工版本、成果及决策连续保留；同轮重试复用原任务，新轮重新检查当前权限。[返工命令与历史查询](applications/workforce-registry/README.md#退回返工与多-run-历史)
-
-多岗位协作通过父子工作项组织：每名员工独立执行子项，复核人分别确认成果；父级取得各项成果的读取授权后统一复核。子项全部通过后仍需父级明确确认；父子关系、分工和业务决策都保存在上层平台。[拆分与汇总示例](applications/workforce-registry/README.md#多岗位拆分与父级汇总复核)
-
-异常工作可由人工接管：取消对账完成后再交回员工，新轮重新验证权限。工作项可查询各轮工具审批及失效记录，显示观察时间和未完整同步的范围。[接管命令与审批查询](applications/workforce-registry/README.md#人工接管与运行时审批关联)
+No.N1 与 DiOS 分别建库、部署和发布。组织、岗位、人员及工作项属于 No.N1；执行租约、尝试、会话、工具授权和产物属于 DiOS。客户专属流程在上层应用实现。[仓库与契约边界](docs/migration/repository-split.md)
 
 ## 开始使用
 
-Linux/WSL 需要 Python 3、Docker 和 Docker Compose。按 [Linux 安装指南](deploy/linux/README.md)准备对应版本的后端、前端镜像，初始化独立实例：
-
-```bash
-python3 deploy/linux/install.py init --root "$PWD/workspace/dios-local" \
-  --backend-image dios-backend:candidate --frontend-image dios-frontend:candidate
-python3 deploy/linux/install.py doctor --root "$PWD/workspace/dios-local"
-docker --host unix:///var/run/docker.sock compose --project-directory "$PWD/workspace/dios-local" run --rm migrate
-docker --host unix:///var/run/docker.sock compose --project-directory "$PWD/workspace/dios-local" up -d --wait backend frontend
+```sh
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cd frontend
+npm ci
+npm run build
 ```
 
-打开 `http://localhost:3000/dios/`，API 默认位于 `http://localhost:8000`。Access Token 位于实例的受保护配置文件；执行配置与 E2AG 权限显式登记。Worker 配置、诊断和升级说明见安装指南。
+前端产物为 `frontend/dist`，站点根路径 `/`；`/organization`、`/employees` 和 `/work` 分别提供组织、员工和工作入口。反向代理示例见 [nginx 配置](deploy/non1/nginx.conf)。管理服务使用独立配置、数据库和凭据，启动参数及模板示例见 [服务说明](applications/workforce-registry/README.md)。
 
-Console 与 CLI 使用同一组控制面 API：
+当前管理员使用预置身份，DiOS 公共管理 CLI 承担受信管理桥接；远程管理桥接、真实企业目录与 SSO 联验仍是开放项。当前目录桥接已覆盖已知资源的 SCIM 生命周期与权限映射，完整 HR 部门导入需要目标系统适配。
 
-```bash
-python cli/dios registry mcp github
-python cli/dios registry skills mcp
-python cli/dios registry plugins
-python cli/dios connector types
-```
+## 验证与计划
 
-## 继续了解与参与
+跨仓库 CI 固定 [DiOS 契约版本](contracts/dios.lock.json)，验证员工生命周期、WorkItem、E2AG 撤权及目录同步。独立仓库验证：员工与工作项 45 项、目录桥接 42 项通过。前端包含路由、组织筛选和参考模型测试。真实业务验收、企业 SSO 及外部目录连通性分别记录在任务中。
 
-[架构基线](docs/architecture/README.md) · [开放 Agent 接入](docs/architecture/agent-interoperability.md) · [Python SDK](sdk/python/README.md) · [工程手册](docs/engineering/handbook.md) · [任务计划](docs/planning/capability-wbs.md) · [Issues](https://github.com/HQIT/DiOS/issues)
-
-欢迎交流共创：接入你的 Harness、贡献能力包，或用真实运行场景帮助完善执行与治理。
-
-## License
-
-MIT
-
-工具执行在最后一次权限检查返回后复核执行期限：过期请求被拒绝，审批保持未消耗。[E2AG 期限验证与部署证据](docs/design/evidence/tool-delegation-deadline-20261128.json)
-
-
-### No.N1 统一工作入口
-
-No.N1 使用独立根路径站点：工作总览、工作与成果、数字员工、组织与成员共用导航和登录状态。总览及成果列表读取已持久化的员工与 Run 记录，显示观测时间；尚未接通的功能保留明确占位入口。[地址契约与标准依据](docs/design/non1-uri-contract.md) · [独立前端部署](frontend/README.md#non1-独立入口)
+[组织与身份 #2](https://github.com/HQIT/No.N1/issues/2) · [数字员工 #3](https://github.com/HQIT/No.N1/issues/3) · [WorkItem #4](https://github.com/HQIT/No.N1/issues/4) · [运营 #5](https://github.com/HQIT/No.N1/issues/5)

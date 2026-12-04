@@ -1,0 +1,8 @@
+{
+  "repository": "https://github.com/HQIT/DiOS",
+  "revision": "b3c5dc9a581204e69648b6b481e13cf3cf0ca221",
+  "sdk": "0.1.22",
+  "runtime_contract": "1",
+  "authorization": "E2AG enforced by DiOS at admission, execution, tool and result boundaries",
+  "domain_schema_sha256": "bc225a763360ffa42f78788205e16b8118b2221e11f58b670206594dbd776339"
+}
