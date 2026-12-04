@@ -42,11 +42,15 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
             allowed_origins=['http://localhost:13592'],
             operators=[dict(id='admin',role='admin',token_file=str(self.operator)),dict(id='reader',role='reader',token_file=str(self.reader))],
             accounts={'a':{'key':'a'},'b':{'key':'b'}},templates={'assistant':sample(fingerprint)},
-            admin=dict(command=[sys.executable,'-m','app.runtime.cli','--database-url','sqlite+aiosqlite:///'+str(self.root/'runtime.sqlite')],catalog=str(self.identities)))
+            admin={})
+        from principal_admin_fixture import start
+        self.config['admin']=await start(self)
         self.web=httpx.AsyncClient(transport=httpx.ASGITransport(app=self.make_app()),base_url='http://non1')
         self.auth={'Authorization':'Bearer '+self.operator.read_text()}
     def make_app(self):return create_app(self.config,client_factory=lambda c:RuntimeAPI(self,c['key']))
     async def asyncTearDown(self):
+        from principal_admin_fixture import close
+        await close(self)
         await self.web.aclose();await fixtures.PrincipalTests.asyncTearDown(self)
     async def request(self,path,body=None,method='POST',expected=200,headers=None):
         response=await self.web.request('GET' if body is None else method,'/api/non1'+path,json=body,headers=headers or self.auth)

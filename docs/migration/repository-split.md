@@ -18,7 +18,7 @@ Issue 使用 GitHub transfer，保留评论和项目关联；历史链接重定�
 
 ## 运行契约
 
-生产 Python 包依赖 `dios-sdk`，版本与 Git 修订固定在 `requirements.txt` 和 `contracts/dios.lock.json`。业务代码通过 SDK/API 使用 Run、Artifact 和授权；不读取 DiOS 私有数据库。现有管理操作通过显式配置的公共管理 CLI 执行，需在受信执行环境部署。
+生产 Python 包依赖 `dios-sdk`，版本与 Git 修订固定在 `requirements.txt` 和 `contracts/dios.lock.json`。业务代码通过 SDK/API 使用 Run、Artifact 和授权；不读取 DiOS 私有数据库。员工启停通过主体管理 API/SDK；目录桥接的权限映射发布仍沿用其显式配置的公共管理 CLI。
 
 E2AG 继续由 DiOS 在准入、执行、工具调用、结果接受与恢复处实施；No.N1 的人员变更和员工停用调用治理接口，保留撤权结果。审批、页面隐藏和员工状态不会替代执行授权。
 

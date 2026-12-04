@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dios-workforce-registry"
-version = "0.7.5"
+version = "0.7.6"
 readme = "README.md"
 description = "Independent workforce identity, template and governed publication registry"
 requires-python = ">=3.11"
-dependencies = ["dios-sdk>=0.1.22,<0.2", "packaging>=26,<27"]
+dependencies = ["dios-sdk>=0.1.23,<0.2", "packaging>=26,<27"]
 
 [project.optional-dependencies]
 web = ["fastapi>=0.115,<1", "uvicorn>=0.30,<1"]

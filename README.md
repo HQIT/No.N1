@@ -96,7 +96,7 @@ npm run build
 
 前端产物为 `frontend/dist`，站点根路径 `/`；`/organization`、`/employees` 和 `/work` 分别提供组织、员工和工作入口。反向代理示例见 [nginx 配置](deploy/non1/nginx.conf)。管理服务使用独立配置、数据库和凭据，启动参数及模板示例见 [服务说明](applications/workforce-registry/README.md)。
 
-当前管理员使用预置身份。运行链路使用 DiOS SDK；员工启停仍通过 DiOS 公共管理 CLI，替换为主体管理 API/SDK 的契约缺口见[边界说明](docs/design/jobs-templates-employees.md#仓库和治理边界)。真实企业目录与 SSO 联验仍是开放项。当前目录桥接已覆盖已知资源的 SCIM 生命周期与权限映射，完整 HR 部门导入需要目标系统适配。
+当前管理员使用预置身份。员工运行与启停均通过 DiOS SDK；启停使用限定主体的管理凭据、版本检查和持久回执，断开响应后可沿原意图接续。E2AG 撤权由 DiOS 执行。[配置与恢复](docs/design/employee-lifecycle-api.md)。真实企业目录与 SSO 联验仍是开放项。当前目录桥接已覆盖已知资源的 SCIM 生命周期与权限映射，完整 HR 部门导入需要目标系统适配。
 
 ## 验证与计划
 

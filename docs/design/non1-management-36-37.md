@@ -9,7 +9,7 @@ No.N1 管理部门、真人成员、岗位模板、数字员工和业务历史�
 | [SCIM RFC 7643 §3.1、§4.1、§4.3](https://www.rfc-editor.org/rfc/rfc7643.html) | 稳定 ID、真人成员与服务身份分离、部门和负责人引用 | 本地业务模型；现有 directory-bridge 负责 SCIM 用户/组同步。此 API 不声明为 SCIM 服务端 |
 | [飞书部门资源模型](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/contact-v3/department) | 父部门、负责人、独立部门标识 | 部门形成无环层级，负责人指向现有真人成员 |
 | [Copilot Studio 发布生命周期](https://learn.microsoft.com/en-us/microsoft-copilot-studio/publication-fundamentals-publish-channels) | 配置、试运行、发布与使用分开；固定发布修订 | 员工草稿试运行成功且成果核验后启用 |
-| 既有 DiOS 版本、幂等与 E2AG 契约 | 预期版本校验、原请求重试、独占主体、执行与结果边界撤权 | 复用 SDK、员工注册表和公开管理 CLI |
+| 既有 DiOS 版本、幂等与 E2AG 契约 | 预期版本校验、原请求重试、独占主体、执行与结果边界撤权 | 复用 SDK 与员工注册表，主体启停通过公开 API |
 
 部门层级表示管理归属。运行权限由显式策略决定；部门关系不自动授予运行或成果读取权。真人成员档案与登录账号分开：本期凭据对应受信任管理员/只读操作者，成员记录用于企业成员关系与可选部门负责人；数字员工无必填真人负责人。真实 SSO、外部部门目录和可配置业务角色沿 No.N1 #2 后续联验。
 
@@ -49,7 +49,7 @@ flowchart LR
 
 表中简写路径均以 /api/v1 为前缀。所有请求须鉴权；写入须管理员角色、JSON 内容及允许的浏览器来源。请求体限制 64 KiB，响应 no-store。操作记录操作者和资源；账号凭据不进入浏览器或日志。当前服务单进程串行管理写入，持有注册表独占锁；与 CLI 同时写入时明确返回不可用，调用方稍后重试。
 
-管理服务位于独立 `dios-workforce-registry[web]` 包，仅依赖公开 SDK 和管理 CLI。新增业务表使用 `non1_` 前缀，复用上层平台状态目录，保留已有员工、WorkItem 与 Runtime 数据。前端共用基础组件，No.N1 单独构建部署，`/organization`、`/employees` 为真实管理入口；总览与工作页读取真实执行记录。旧 fragment 地址兼容映射见 [地址契约](non1-uri-contract.md)。
+管理服务位于独立 `dios-workforce-registry[web]` 包，仅依赖公开 SDK/API。新增业务表使用 `non1_` 前缀，复用上层平台状态目录，保留已有员工、WorkItem 与 Runtime 数据。前端共用基础组件，No.N1 单独构建部署，`/organization`、`/employees` 为真实管理入口；总览与工作页读取真实执行记录。旧 fragment 地址兼容映射见 [地址契约](non1-uri-contract.md)。
 
 ## 本期边界与验收
 

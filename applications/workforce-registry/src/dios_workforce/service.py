@@ -1,4 +1,4 @@
-"""Independent authenticated No.N1 API. DiOS accessed only via SDK/admin CLI."""
+"""Independent authenticated No.N1 API. DiOS accessed only via the public DiOS SDK."""
 import argparse
 import asyncio
 from contextlib import asynccontextmanager
@@ -365,7 +365,7 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
         async with state(who) as (r,o,access):
             access.require_employee(o,id)
             o.assignment(id);identity=json.loads(r.get(id)['identity'])
-            result=await r.disable(id,admin_factory(config['admin'],identity['scope'],r),expected_version=value.expected_version)
+            result=await r.disable(id,admin_factory(config['admin'],identity,r),expected_version=value.expected_version)
             with r.db:o.audit(who,'employee.disabled',id,dict(version=result['version']))
             return result
     from .jobs import install as install_jobs

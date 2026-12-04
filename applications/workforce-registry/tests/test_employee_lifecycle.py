@@ -55,6 +55,24 @@ class EmployeeLifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.request('/employees/'+e['id']+'/publish',dict(expected_version=enabled['version'])))['state'],'active')
         self.assertEqual(len((await self.request('/employees/'+e['id']))['requests']),2)
 
+    async def test_lost_stop_and_start_responses_resume_after_app_restart(self):
+        import httpx
+        from app.runtime.principals import FilePrincipals
+        e,_=await self.create()
+        for action,version,pending,final,revision in [('disable',1,'disabling','disabled',2),('enable',2,'enabling','draft',3)]:
+            self.drop_admin_responses=1
+            await self.request('/employees/'+e['id']+'/'+action,dict(expected_version=version),expected=502)
+            self.assertEqual((await self.request('/state'))['employees'][0]['state'],pending)
+            self.assertEqual(FilePrincipals(self.identities).document()['principals']['a']['revision'],revision)
+            await self.web.aclose()
+            self.web=httpx.AsyncClient(transport=httpx.ASGITransport(app=self.make_app()),base_url='http://non1')
+            result=await self.request('/employees/'+e['id']+'/'+action,dict(expected_version=version))
+            self.assertEqual(result['state'],final)
+            calls=[json.loads(raw) for method,_,raw in self.admin_http_calls if method=='PUT']
+            self.assertEqual(calls[-2],calls[-1])
+            self.assertEqual(FilePrincipals(self.identities).document()['principals']['a']['revision'],revision)
+        await self.request('/employees/'+e['id']+'/publish',dict(expected_version=3),expected=409)
+
     async def test_preparation_delete_restore_and_reader_denial(self):
         body=dict(key='prep',name='Assistant',role='Support',responsibilities='Help')
         d=await self.request('/employee-drafts',body)
@@ -128,6 +146,7 @@ class FiveNativeEmployees(EmployeeLifecycleTests):
             for permission in permissions:permission['resource_version']=spec.fingerprint()
         self.policy.path.write_text(json.dumps(policy))
         for identity in self.directory['principals'].values():
+            if 'review' not in identity['profiles']:continue
             for permission in identity['profiles']['review']['permissions']:permission['resource_version']=spec.fingerprint()
         self.save();self.spec=spec;self.config['templates']['assistant']=dict(sample(spec.fingerprint()),name='Java developer',role='Java developer')
         d=await self.request('/departments',dict(name='Engineering'))

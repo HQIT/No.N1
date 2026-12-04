@@ -40,7 +40,7 @@ def main():
     start=time.time()
     with (output/'tests.log').open('w') as stream:
         result=unittest.TextTestRunner(stream=stream,verbosity=2,resultclass=Result).run(suite)
-    sources=['applications/workforce-registry/src/dios_workforce/jobs.py','applications/workforce-registry/tests/test_jobs.py','applications/workforce-registry/src/dios_workforce/employee_lifecycle.py','applications/workforce-registry/tests/test_employee_lifecycle.py','applications/workforce-registry/tests/test_employee_preparation.py',
+    sources=['applications/workforce-registry/tests/principal_admin_fixture.py','applications/workforce-registry/src/dios_workforce/jobs.py','applications/workforce-registry/tests/test_jobs.py','applications/workforce-registry/src/dios_workforce/employee_lifecycle.py','applications/workforce-registry/tests/test_employee_lifecycle.py','applications/workforce-registry/tests/test_employee_preparation.py',
              'applications/workforce-registry/tests/test_memberships.py',
              'applications/workforce-registry/tests/test_organization_setup.py',
              'applications/workforce-registry/tests/test_organization_lifecycle.py',
@@ -71,13 +71,13 @@ def main():
              'scripts/qualify_workforce_registry.py']
     report={'result':'PASS' if result.wasSuccessful() and not result.skipped else 'FAIL',
         'tests_run':result.testsRun,'skipped':len(result.skipped),'duration_seconds':round(time.time()-start,3),
-        'application':'dios-workforce-registry==0.7.5','sdk':'dios-sdk==0.1.22','cases':cases,
+        'application':'dios-workforce-registry==0.7.6','sdk':'dios-sdk==0.1.23','cases':cases,
         'installed_module_sha256':hashlib.sha256(Path(installed.__file__).read_bytes()).hexdigest(),
         'source_hashes':{p:hashlib.sha256(((DIOS if p.startswith(('backend/','sdk/','cli/')) else ROOT)/p).read_bytes()).hexdigest() for p in sources},
         'conditions':{'identity':'synthetic dedicated principals; independent application SQLite',
             'worker':'real Worker; deterministic adapter plus isolated Docker JSONL/ACP processes when native-image is set; no model call',
             'compensation':'explicit independent work, live source settlement, E2AG dispatch and approval, fresh artifact access and separate human decisions',
-            'authorization':'actual HTTP middleware, E2AG admission/execution/result verifier, admin CLI subprocess',
+            'authorization':'actual HTTP middleware, E2AG admission/execution/result verifier, scoped principal lifecycle SDK over real loopback HTTP',
             'compatibility':'immutable template and revision; generic profile precondition at admission',
             'workitem':'durable business identity, pinned employee, explicit reviewer decision, live object authorization and integrity checks',
             'rework':'immutable prior-round snapshots; distinct Run and Work authorization per round; legacy pending-key upgrade and durable rework receipt',

@@ -59,7 +59,7 @@ flowchart LR
 
 No.N1 管理岗位、模板、员工及组织语义；DiOS 管理执行主体、租约、会话、授权和产物，E2AG 位于 DiOS。No.N1 的目标依赖边界为版本化 API/SDK。
 
-运行提交、查询和成果读取已使用 SDK。现有员工启停通过 `cli.Admin` 调用 DiOS 的 `identity-policy` / `identity-update` 管理命令。当前锁定的 SDK 没有对应主体管理接口，迁移到远程 API/SDK 仍为 DiOS #33 与 No.N1 #12 的契约依赖；岗位开发不扩展此 CLI 桥接。该缺口须在 DiOS 提供版本化契约后替换，并复用启停、撤权及旧授权拒绝测试。
+运行、查询、成果读取与员工启停均使用 DiOS API/SDK。DiOS #33 提供 `principal-lifecycle: 1.0` 与 SDK 0.1.23，负责主体目标授权、版本检查、持久回执及既有 E2AG 撤权。No.N1 #12 使用 SDK 替代启停 CLI，负责部门/账号范围、员工状态意图与重新试运行门禁；不导入 DiOS 后端模块或访问其数据库和身份目录。[配置与恢复](employee-lifecycle-api.md)。
 
 ## 验证
 

@@ -97,7 +97,7 @@ def install(router,state,actor,client,admin_factory,config,create):
             access.require_employee(o,id);a=o.eligible(id);access.require_account(a['account'],config['accounts'])
             row=r.get(id);check(row['version']==value.expected_version,'EMPLOYEE_VERSION_CONFLICT')
             check(row['state'] in ('disabled','enabling'),'EMPLOYEE_NOT_DISABLED')
-            identity=json.loads(row['identity']);admin=admin_factory(config['admin'],identity['scope'],r)
+            identity=json.loads(row['identity']);admin=admin_factory(config['admin'],identity,r)
             if row['state']=='disabled':
                 current=await admin.projection(identity['id'])
                 check(current['issuer']==identity['issuer'] and current['scope']==identity['scope'],'EMPLOYEE_IDENTITY_MISMATCH')
