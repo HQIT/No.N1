@@ -22,11 +22,13 @@ Issue 使用 GitHub transfer，保留评论和项目关联；历史链接重定�
 
 E2AG 继续由 DiOS 在准入、执行、工具调用、结果接受与恢复处实施；No.N1 的人员变更和员工停用调用治理接口，保留撤权结果。审批、页面隐藏和员工状态不会替代执行授权。
 
-`contracts/v1/domain.schema.json` 是锁定版本的公共契约副本，摘要保存在锁文件中。契约升级必须更新锁定修订、运行跨库契约测试，再发布应用。兼容失败保留旧应用和旧契约；数据库与状态目录独立于源码工作区管理。此次拆库保留本地状态目录，不重置员工、任务和成果。
+`contracts/v1/domain.schema.json` 保留锁定上游版本的契约快照，摘要保存在锁文件中；跨系统兼容检查覆盖 DiOS 的 L1 定义及其引用结构。No.N+1 的应用定义复制到 `contracts/non1/v1/application.schema.json` 后独立演进，应用定义变更无需与 DiOS 同步。实际交换的请求、响应和事件仍须对齐结构、字段类型与含义、必填性、标识和状态语义；内部模型差异通过显式适配转换。公开运行契约升级需更新锁定修订、验证受影响调用，再发布应用。兼容失败保留旧应用和旧契约；数据库与状态目录独立于源码工作区管理。此次拆库保留本地状态目录，不重置员工、任务和成果。
 
-## 集成验证
+## 独立运行与现存测试依赖
 
-生产安装不需要 DiOS 源码；集成测试显式要求 `DIOS_SOURCE`，CI 检出锁定修订到 `.deps/dios`，加载独立测试依赖。本地开发夹具 `scripts/run_non1_development.py` 同样要求 `DIOS_SOURCE`，仅用于合成输入的真实容器执行验证。
+No.N+1 服务使用现有 `non1-server --config /path/to/non1.json` 独立启动，配置中的账号指向外部 DiOS API。应用生产包不导入 DiOS 后端实现。
+
+现存白盒联合测试要求 `DIOS_SOURCE`，CI 检出锁定修订到 `.deps/dios`；`scripts/run_non1_development.py` 也直接加载 DiOS 内部模块并同进程运行两个服务。这些是尚未清除的工程依赖，后续标准开发与验收改为独立服务和公开 API/SDK。应用定义、历史状态差异与处理顺序见 [#14 产品边界](../design/workitem-14-boundary.md)。以下命令仅适用于保留的旧联合验证：
 
 ```sh
 export DIOS_SOURCE=/path/to/DiOS

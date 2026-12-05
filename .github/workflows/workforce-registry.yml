@@ -19,10 +19,11 @@ jobs:
           repository: HQIT/DiOS
           ref: b1bea986b1b4b507906b77c3553ae7f561cd2e69
           path: .deps/dios
-      - run: cmp contracts/v1/domain.schema.json .deps/dios/contracts/v1/domain.schema.json
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: python -m unittest discover -s scripts/tests -v
+      - run: python scripts/check_contract_boundaries.py --dios-schema .deps/dios/contracts/v1/domain.schema.json
       - run: pip install -r .deps/dios/backend/requirements.txt
       - run: pip install ./.deps/dios/sdk/python "./applications/workforce-registry[web]" ./applications/directory-bridge
       - run: python scripts/qualify_workforce_registry.py --output workspace/workforce

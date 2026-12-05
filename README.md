@@ -112,7 +112,7 @@ flowchart TB
  D --> E[E2AG · 准入 / 执行 / 工具 / 结果授权]
 ```
 
-No.N+1 与 DiOS 分别建库、部署和发布。组织、岗位、人员及工作项属于 No.N+1；执行租约、尝试、会话、工具授权和产物属于 DiOS。客户专属流程在上层应用实现。[仓库与契约边界](docs/migration/repository-split.md)
+No.N+1 与 DiOS 分别建库、部署和发布。组织、岗位、人员及工作项属于 No.N+1；执行租约、尝试、会话、工具授权和产物属于 DiOS。客户专属流程在上层应用实现，工作流引擎通过外部接口对接。No.N+1 独立维护应用定义，DiOS SDK/API 保持版本兼容。[仓库与契约边界](docs/migration/repository-split.md) · [工作与成果的职责、状态及实现范围](docs/design/workitem-14-boundary.md)
 
 ## 开始使用
 
@@ -134,6 +134,6 @@ npm run build
 
 [GitHub Issues](https://github.com/HQIT/No.N1/issues/1) 统一管理 WBS、执行顺序、依赖与验收。当前管理交互及删除恢复见 [#7](https://github.com/HQIT/No.N1/issues/7)，登录见 [#8](https://github.com/HQIT/No.N1/issues/8)，标准目录互联见 [#9](https://github.com/HQIT/No.N1/issues/9)。[抽屉与删除契约](docs/design/management-interactions.md)。
 
-跨仓库 CI 固定 [DiOS 契约版本](contracts/dios.lock.json)，验证员工生命周期、WorkItem、E2AG 撤权及目录同步。岗位、模板和员工边界的 33 项后端回归、16 项前端测试、构建、Lint 与浏览器路径通过，[验证证据](docs/evidence/job-catalog-20261204.json)。既有原生五进程/E2AG 和目录桥接证据沿用；真实业务、SSO、外部目录及主体管理 API/SDK 替换分别在原任务中验收。
+跨仓库 CI 固定 [DiOS 契约版本](contracts/dios.lock.json)，对比 L1 运行契约及其引用结构；No.N+1 应用定义独立维护。现有员工生命周期、WorkItem、E2AG 撤权和目录同步的白盒联合测试仍依赖 DiOS 源码，其独立服务替换纳入 #14。岗位、模板和员工边界的 33 项后端回归、16 项前端测试、构建、Lint 与浏览器路径通过，[验证证据](docs/evidence/job-catalog-20261204.json)。既有原生五进程/E2AG 和目录桥接证据沿用；真实业务、SSO、外部目录及主体管理 API/SDK 替换分别在原任务中验收。
 
 [组织与身份 #2](https://github.com/HQIT/No.N1/issues/2) · [数字员工 #3](https://github.com/HQIT/No.N1/issues/3) · [WorkItem #4](https://github.com/HQIT/No.N1/issues/4) · [运营 #5](https://github.com/HQIT/No.N1/issues/5)

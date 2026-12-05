@@ -120,10 +120,10 @@ test("all four scenarios complete a new demo work through six observable phases"
     assert.ok(currentRun(m.works[0]).output);
   }
 });
-test("work states match domain contract and prototype has no data service imports", () => {
+test("work states match No.N+1 application contract and prototype has no data service imports", () => {
   const schema = JSON.parse(
     readFileSync(
-      new URL("../../contracts/v1/domain.schema.json", import.meta.url),
+      new URL("../../contracts/non1/v1/application.schema.json", import.meta.url),
       "utf8",
     ),
   );
