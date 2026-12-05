@@ -1,4 +1,5 @@
 import {useCallback,useEffect,useState} from 'react';
+import DetailTabs from '../../components/DetailTabs';
 import Drawer from '../../components/Drawer';
 import EmptyState from '../../components/EmptyState';
 import PageActions from './PageActions';
@@ -19,6 +20,7 @@ const messages:Record<string,string>={WORK_ITEM_VERSION_CONFLICT:'工作已变�
 export default function WorkPanel({api,en,admin,employees,departments,refreshSignal}:{api:Api;en:boolean;admin:boolean;employees:Employee[];departments:Department[];refreshSignal:unknown}){
   const t=(cn:string,english:string)=>en?english:cn;
   const [list,setList]=useState<Listing>({items:[],total:0,offset:0,limit:50});
+  const [detailTab,setDetailTab]=useState('work');
   const [query,setQuery]=useState('');const [detail,setDetail]=useState<Detail|null>(null);
   const [creating,setCreating]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
   const [key,setKey]=useState(()=>crypto.randomUUID());const [dirty,setDirty]=useState(false);
@@ -27,7 +29,7 @@ export default function WorkPanel({api,en,admin,employees,departments,refreshSig
   const label=(s:string)=>states[s]?.[en?1:0]||s;
   const active=employees.filter(e=>e.state==='active');
   async function perform(fn:()=>Promise<void>){if(busy)return;setBusy(true);setError('');try{await fn();await load();}catch(e){setError(e instanceof Error?e.message:'SERVICE_UNAVAILABLE');}finally{setBusy(false);}}
-  async function open(id:string){await perform(async()=>setDetail(await api<Detail>('/work-items/'+id)));}
+  async function open(id:string){await perform(async()=>{setDetail(await api<Detail>('/work-items/'+id));setDetailTab('work');});}
   function close(){if(busy)return;if(dirty&&!window.confirm(t('放弃尚未保存的修改？','Discard unsaved changes?')))return;setCreating(false);setDetail(null);setDirty(false);setError('');}
   async function act(action:string,body:Record<string,unknown>={}){if(!detail)return;const id=detail.work_item.id;await perform(async()=>{try{setDetail(await api<Detail>(`/work-items/${id}/${action}`,{expected_version:detail.work_item.version,...body}));setDirty(false);}catch(e){setDetail(await api<Detail>('/work-items/'+id));throw e;}});}
   const alert=error&&<div role="alert" className="non1-error">{en?error:messages[error]||error}</div>;
@@ -50,7 +52,7 @@ export default function WorkPanel({api,en,admin,employees,departments,refreshSig
     </article>)}</div>}
     {list.total>list.limit&&<div className="non1-actions"><button disabled={!list.offset} onClick={()=>{const p=new URLSearchParams(query);p.set('offset',String(Math.max(0,list.offset-list.limit)));setQuery(p.toString());}}>{t('上一页','Previous')}</button><span>{list.offset+1}–{Math.min(list.offset+list.limit,list.total)}</span><button disabled={list.offset+list.limit>=list.total} onClick={()=>{const p=new URLSearchParams(query);p.set('offset',String(list.offset+list.limit));setQuery(p.toString());}}>{t('下一页','Next')}</button></div>}
     {creating&&<Drawer title={t('新建工作','New work')} closeLabel={t('关闭','Close')} busy={busy} onClose={close} footer={<><button disabled={busy} onClick={close}>{t('取消','Cancel')}</button><button className="wb-primary" type="submit" form="create-work" disabled={busy}>{t('创建','Create')}</button></>}>
-      {alert}<form id="create-work" className="non1-form" onChange={()=>setDirty(true)} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const due=String(f.get('due_at')||'');void perform(async()=>{const result=await api<Detail>('/work-items',{key,title:f.get('title'),goal:f.get('goal'),department_id:f.get('department_id'),work_type:f.get('work_type'),sample:f.get('sample'),completion:f.get('completion'),due_at:due?new Date(due).toISOString():null});setCreating(false);setDirty(false);setDetail(result);});}}><fieldset disabled={busy}>
+      {alert}<form id="create-work" className="non1-form" onChange={()=>setDirty(true)} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const due=String(f.get('due_at')||'');void perform(async()=>{const result=await api<Detail>('/work-items',{key,title:f.get('title'),goal:f.get('goal'),department_id:f.get('department_id'),work_type:f.get('work_type'),sample:f.get('sample'),completion:f.get('completion'),due_at:due?new Date(due).toISOString():null});setCreating(false);setDirty(false);setDetail(result);setDetailTab('work');});}}><fieldset disabled={busy}>
         <label>{t('工作标题','Title')}<input name="title" required maxLength={500}/></label>
         <label>{t('工作目标','Goal')}<textarea name="goal" required maxLength={8000} rows={4}/></label>
         <label>{t('所属部门','Department')}<select name="department_id" required><option value="">{t('选择部门','Select department')}</option>{departments.filter(d=>d.active).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
@@ -61,7 +63,8 @@ export default function WorkPanel({api,en,admin,employees,departments,refreshSig
       </fieldset></form>
     </Drawer>}
     {row&&detail&&<Drawer title={row.specification.title} closeLabel={t('关闭','Close')} busy={busy} onClose={close} footer={<button disabled={busy} onClick={close}>{t('关闭','Close')}</button>}>
-      {alert}<section className="work-summary"><p><strong>{label(row.status)}</strong> · {t('第','Round ')}{row.round_number}{t('轮','')}</p><p>{row.round_goal||row.specification.goal}</p><dl><dt>{t('工作编号','Work ID')}</dt><dd>{row.id}</dd><dt>{t('登记输入','Registered input')}</dt><dd>{row.specification.sample}</dd><dt>{t('完成条件','Completion condition')}</dt><dd>{row.metadata?.completion==='result'?t('成果校验通过','Verified result'):row.metadata?.completion==='manual'?t('人工确认','Human confirmation'):t('沿用历史配置','Historical configuration')}</dd><dt>{t('期望完成时间','Due date')}</dt><dd>{row.metadata?.due_at?new Date(row.metadata.due_at).toLocaleString():t('未设置','Not set')}</dd><dt>{t('最近观测','Last observation')}</dt><dd>{when(row.metadata?.observed_at)}</dd></dl>{row.metadata?.observation_error&&<p role="status">{t('观测过期，当前展示最近已确认状态。','Observation is stale. Showing the last confirmed state.')}</p>}</section>
+      {alert}<DetailTabs label={t('工作详情','Work details')} tabs={[{id:'work',label:t('工作与成果','Work & results')},{id:'events',label:t('事件记录','Events')+` (${detail.events.length})`}]} value={detailTab} onChange={setDetailTab}>
+      <div hidden={detailTab!=='work'}><section className="work-summary"><p><strong>{label(row.status)}</strong> · {t('第','Round ')}{row.round_number}{t('轮','')}</p><p>{row.round_goal||row.specification.goal}</p><dl><dt>{t('工作编号','Work ID')}</dt><dd>{row.id}</dd><dt>{t('登记输入','Registered input')}</dt><dd>{row.specification.sample}</dd><dt>{t('完成条件','Completion condition')}</dt><dd>{row.metadata?.completion==='result'?t('成果校验通过','Verified result'):row.metadata?.completion==='manual'?t('人工确认','Human confirmation'):t('沿用历史配置','Historical configuration')}</dd><dt>{t('期望完成时间','Due date')}</dt><dd>{row.metadata?.due_at?new Date(row.metadata.due_at).toLocaleString():t('未设置','Not set')}</dd><dt>{t('最近观测','Last observation')}</dt><dd>{when(row.metadata?.observed_at)}</dd></dl>{row.metadata?.observation_error&&<p role="status">{t('观测过期，当前展示最近已确认状态。','Observation is stale. Showing the last confirmed state.')}</p>}</section>
       {row.read_only&&<p className="wb-muted">{t('历史工作保留原状态和关联，此处只读。','Historical states and references are retained. This record is read-only here.')}</p>}
       {admin&&!row.read_only&&<section className="work-operations">
         {['created','bound'].includes(row.state)&&<form className="non1-form" onSubmit={e=>{e.preventDefault();void act('assign',{employee:new FormData(e.currentTarget).get('employee')});}}><label>{t('分派员工','Assign employee')}<select name="employee" required defaultValue={row.employee||''}><option value="">{t('选择已启用员工','Choose an active employee')}</option>{active.filter(e=>e.assignment.department_id===row.metadata?.department_id).map(e=><option key={e.id} value={e.id}>{e.definition.name}</option>)}</select></label><button disabled={busy}>{t('保存分派','Save assignment')}</button>{active.length===0&&<small>{t('请先在数字员工页面完成启用。','Activate a digital employee first.')}</small>}</form>}
@@ -72,7 +75,7 @@ export default function WorkPanel({api,en,admin,employees,departments,refreshSig
       </section>}
       <section className="work-history"><h3>{t('执行与成果历史','Execution and result history')}</h3>{detail.rounds.map(r=><article key={r.round_number}><h4>{t('第','Round ')}{r.round_number}{t('轮','')} · {label(r.status)}</h4><p>{r.round_goal||r.specification.goal}</p><code>{r.run_id||t('尚未执行','Not dispatched')}</code>{r.decision&&<p>{r.decision.mode==='result'?t('成果已校验，满足完成条件。','Result verified; completion condition met.'):<>{r.decision.note} · {r.decision.actor||t('历史确认','Historical decision')}</>}</p>}{r.evidence?.artifacts.map(a=><div className="work-artifact" key={a.id}><button disabled={busy} onClick={()=>void perform(async()=>{const blob=await api<Blob>(`/work-items/${row.id}/rounds/${r.round_number}/artifacts/${encodeURIComponent(a.id)}`);const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=a.id+'.bin';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);})}>{t('下载成果','Download result')} · {a.id}</button><small>{a.size} B · SHA-256 {a.digest}</small></div>)}</article>)}</section>
       {detail.relations.length>0&&<section><h3>{t('关联工作','Related work')}</h3>{detail.relations.map(x=><button key={x.relation+x.id} onClick={()=>void open(x.id)}>{x.relation} · {x.id}</button>)}</section>}
-      <details className="work-events"><summary>{t('事件记录','Events')} ({detail.events.length})</summary>{detail.events.map(e=><p key={e.sequence}><time>{when(e.created)}</time> · {e.kind}</p>)}</details>
+      </div><div className="work-events" hidden={detailTab!=='events'}>{detail.events.length===0&&<p>{t('暂无事件记录。','No events recorded.')}</p>}{detail.events.map(e=><p key={e.sequence}><time>{when(e.created)}</time> · {e.kind}</p>)}</div></DetailTabs>
     </Drawer>}
   </>;
 }
