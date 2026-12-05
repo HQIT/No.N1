@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import EmptyState from "../../components/EmptyState";
 import {PageActionsContext} from "./pageActionsContext";
 import Drawer from "../../components/Drawer";
@@ -19,10 +19,11 @@ type Department = {deleted_at?:string|null;id:string; name:string; parent_id:str
 type Member = {memberships?:{department_id:string;position:string;is_primary:boolean}[];can_edit?:boolean;deleted_at?:string|null;id:string; name:string; department_id:string; active:number; version:number};
 
 type Work = {key:string;employee:string;revision:number;kind:string;run_id:string|null;goal:string;state:string;observed_at:number|null};
+type LoginSession = {enabled:boolean;authenticated:boolean;csrf_token?:string;expires_at?:number};
 
 type State = {jobs:Job[];employee_drafts?:EmployeeDraft[];access:{department_ids:string[]|null;manage_hierarchy:boolean};deleted_departments?:Department[];deleted_members?:Member[];work:Work[];work_total:number;organization:string;organization_root:{id:string;name:string;version:number}|null; actor:string; role:string; departments:Department[]; members:Member[]; employees:Employee[]; templates:JobTemplate[]; accounts:string[]};
 const status:Record<string,[string,string]> = {draft:["草稿","Draft"],active:["已启用","Active"],disabling:["停用对账中","Disabling"],disabled:["已停用","Disabled"],queued:["排队中","Queued"],running:["执行中","Running"],succeeded:["已完成","Succeeded"],failed:["失败","Failed"],cancelled:["已取消","Cancelled"],unconfirmed:["待查询","Not observed"]};
-const errors:Record<string,string> = {INVALID_MEMBERSHIPS:"主部门必须在任职列表中，部门不能重复。",MEMBERSHIP_EXECUTION_IN_USE:"该任职仍关联未停用的数字员工，请先停用并完成执行授权撤销，再解除任职。",ORGANIZATION_SETUP_REQUIRED:"请先完成企业初始化。",DEPARTMENT_DELETE_REFERENCED:"该部门仍有关联的下级部门、成员或数字员工，请先处理关联。",MEMBER_DELETE_REFERENCED:"该成员仍是部门负责人或数字员工负责人，请先调整关联。",ORGANIZATION_OBJECT_DELETED:"记录已删除，请先从回收站恢复。",ORGANIZATION_OBJECT_NOT_DELETED:"该记录已恢复，请刷新。",ORGANIZATION_OBJECT_INACTIVE:"所属部门已停用，请先启用。",DEPARTMENT_ACCESS_DENIED:"你没有该部门的访问权限",ORGANIZATION_ADMIN_REQUIRED:"部门层级由组织管理员维护",ACCOUNT_ACCESS_DENIED:"该执行身份未分配给你的管理范围",ADMIN_REQUIRED:"当前账号只有查看权限",SUCCESSFUL_TRIAL_REQUIRED:"请先完成当前版本的试运行",DEPARTMENT_CYCLE:"部门不能移到自身或其下级",DEPARTMENT_IN_USE:"请先转移子部门、成员和数字员工",OWNER_IN_USE:"请先停用该负责人管理的数字员工",LEADER_IN_USE:"请先更换部门负责人",ORGANIZATION_VERSION_CONFLICT:"数据已变化，请刷新后重试",AUTHENTICATION_REQUIRED:"请使用有效的 No.N1 管理凭据",ACCOUNT_ALREADY_ASSIGNED:"执行身份已被使用，请刷新",EMPLOYEE_NOT_ACTIVE:"员工尚未启用或已停用",RUN_NOT_LINKED:"该任务不属于此员工",ORIGIN_DENIED:"当前页面来源未获准连接管理服务"};
+const errors:Record<string,string> = {SESSION_EXPIRED:"登录已失效，请重新登录。",LOGIN_FAILED:"登录未完成，请重试。",ACCOUNT_NOT_AUTHORIZED:"该账号尚未获得 No.N+1 访问权限，请联系企业管理员。",IDENTITY_UNAVAILABLE:"登录服务暂时不可用，请稍后重试。",LOGOUT_FAILED:"退出未完成，请重试。",CSRF_REQUIRED:"页面会话已变化，请刷新后重试。",INVALID_MEMBERSHIPS:"主部门必须在任职列表中，部门不能重复。",MEMBERSHIP_EXECUTION_IN_USE:"该任职仍关联未停用的数字员工，请先停用并完成执行授权撤销，再解除任职。",ORGANIZATION_SETUP_REQUIRED:"请先完成企业初始化。",DEPARTMENT_DELETE_REFERENCED:"该部门仍有关联的下级部门、成员或数字员工，请先处理关联。",MEMBER_DELETE_REFERENCED:"该成员仍是部门负责人或数字员工负责人，请先调整关联。",ORGANIZATION_OBJECT_DELETED:"记录已删除，请先从回收站恢复。",ORGANIZATION_OBJECT_NOT_DELETED:"该记录已恢复，请刷新。",ORGANIZATION_OBJECT_INACTIVE:"所属部门已停用，请先启用。",DEPARTMENT_ACCESS_DENIED:"你没有该部门的访问权限",ORGANIZATION_ADMIN_REQUIRED:"部门层级由组织管理员维护",ACCOUNT_ACCESS_DENIED:"该执行身份未分配给你的管理范围",ADMIN_REQUIRED:"当前账号只有查看权限",SUCCESSFUL_TRIAL_REQUIRED:"请先完成当前版本的试运行",DEPARTMENT_CYCLE:"部门不能移到自身或其下级",DEPARTMENT_IN_USE:"请先转移子部门、成员和数字员工",OWNER_IN_USE:"请先停用该负责人管理的数字员工",LEADER_IN_USE:"请先更换部门负责人",ORGANIZATION_VERSION_CONFLICT:"数据已变化，请刷新后重试",AUTHENTICATION_REQUIRED:"请使用有效的 No.N+1 管理凭据",ACCOUNT_ALREADY_ASSIGNED:"执行身份已被使用，请刷新",EMPLOYEE_NOT_ACTIVE:"员工尚未启用或已停用",RUN_NOT_LINKED:"该任务不属于此员工",ORIGIN_DENIED:"当前页面来源未获准连接管理服务"};
 
 export default function WorkforcePage({sub,navigate=(path:string)=>{window.location.href=path;}}:{sub:string;navigate?:(path:string)=>void}) {
   const {locale}=usePreferences();
@@ -30,6 +31,8 @@ export default function WorkforcePage({sub,navigate=(path:string)=>{window.locat
   const t=(cn:string,english:string)=>en?english:cn;
   const [actionHost,setActionHost]=useState<HTMLDivElement|null>(null);
   const [token,setToken]=useState(""); const [login,setLogin]=useState("");
+  const [session,setSession]=useState<LoginSession|null>(null);
+  const generation=useRef(0);
   const [data,setData]=useState<State|null>(null);const [error,setError]=useState("");const [busy,setBusy]=useState(false);
   const [form,setForm]=useState<"organization"|"department"|"member"|null>(null);
   const [dirty,setDirty]=useState(false);
@@ -42,14 +45,62 @@ export default function WorkforcePage({sub,navigate=(path:string)=>{window.locat
   const [runKey,setRunKey]=useState(()=>crypto.randomUUID());
   const section=sub;
   const page=sections.find(x=>x.id===section);
+  const clearSession=useCallback(()=>{
+    generation.current++;setToken("");setLogin("");setData(null);setSelected(null);setHistory(null);
+    setRun(null);setForm(null);setEdit(null);setInputs([]);setDeletion(null);setDirty(false);
+    setSession(s=>s?{enabled:s.enabled,authenticated:false}:s);
+  },[]);
+  const loadSession=useCallback(async()=>{
+    const epoch=generation.current;
+    const response=await fetch('/api/v1/auth/session',{credentials:'same-origin',cache:'no-store'});
+    if(!response.ok)throw new Error('IDENTITY_UNAVAILABLE');
+    const current:LoginSession=await response.json();if(epoch!==generation.current)throw new Error('SESSION_EXPIRED');setSession(current);return current;
+  },[]);
+  useEffect(()=>{
+    const query=new URLSearchParams(window.location.search);
+    if(query.has('login_error')){setError(query.get('login_error')==='ACCOUNT_NOT_AUTHORIZED'?'ACCOUNT_NOT_AUTHORIZED':'LOGIN_FAILED');query.delete('login_error');window.history.replaceState(null,'',window.location.pathname+(query.size?'?'+query.toString():''));}
+    void loadSession().catch(e=>setError(e.message));
+  },[loadSession]);
+  useEffect(()=>{
+    if(!session?.authenticated)return;
+    let live=true;
+    const check=()=>{void loadSession().then(s=>{if(!live)return;if(!s.authenticated){clearSession();setError('SESSION_EXPIRED');}else setError(e=>e==='IDENTITY_UNAVAILABLE'?'':e);}).catch(()=>{if(live)setError('IDENTITY_UNAVAILABLE');});};
+    // Polling observes expiry; only actual interaction extends the idle deadline.
+    const interval=window.setInterval(check,30000);
+    let lastActivity=0;
+    let pending=false;
+    const activity=(event:Event)=>{
+      if(!event.isTrusted||document.visibilityState!=='visible'||pending||Date.now()-lastActivity<60000)return;
+      pending=true;
+      const epoch=generation.current;
+      void fetch('/api/v1/auth/activity',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':session.csrf_token||''},body:'{}'})
+        .then(async response=>{
+          if(!live||epoch!==generation.current)return;
+          if(response.status===401){clearSession();setError('SESSION_EXPIRED');return;}
+          if(!response.ok)throw new Error('IDENTITY_UNAVAILABLE');
+          const current:LoginSession=await response.json();
+          if(live&&epoch===generation.current){setSession(current);lastActivity=Date.now();setError(e=>e==='IDENTITY_UNAVAILABLE'?'':e);}
+        }).catch(()=>{if(live)setError('IDENTITY_UNAVAILABLE');}).finally(()=>{pending=false;});
+    };
+    window.addEventListener('pointerdown',activity);
+    window.addEventListener('keydown',activity);
+    return()=>{live=false;window.clearInterval(interval);window.removeEventListener('pointerdown',activity);window.removeEventListener('keydown',activity);};
+  },[session?.authenticated,session?.csrf_token,loadSession,clearSession]);
   const api=useCallback(async <T,>(path:string,body?:unknown,method="POST"):Promise<T>=>{
-    const response=await fetch(`/api/v1${path}`,{method:body===undefined?"GET":method,headers:{Authorization:`Bearer ${token}`,"Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)})});
+    const current=generation.current;
+    const response=await fetch(`/api/v1${path}`,{credentials:'same-origin',method:body===undefined?"GET":method,headers:{...(token?{Authorization:`Bearer ${token}`}:{'X-CSRF-Token':session?.csrf_token||''}),"Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)})});
     const payload=await response.json().catch(()=>({error:"SERVICE_UNAVAILABLE"}));
+    if(current!==generation.current)throw new Error('SESSION_EXPIRED');
+    if(response.status===401){clearSession();throw new Error('SESSION_EXPIRED');}
     if(!response.ok)throw new Error(typeof payload.error==="string"?payload.error:typeof payload.detail==="string"?payload.detail:`HTTP ${response.status}`);
     return payload;
-  },[token]);
+  },[token,session?.csrf_token,clearSession]);
   const refresh=useCallback(async()=>setData(await api<State>("/state")),[api]);
-  useEffect(()=>{if(!token)return;let live=true;api<State>("/state").then(x=>{if(live){setData(x);setError("");}}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[token,api]);
+  useEffect(()=>{if(!token&&!session?.authenticated)return;let live=true;api<State>("/state").then(x=>{if(live){setData(x);setError("");}}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[token,session?.authenticated,api]);
+  async function signOut(){setBusy(true);try{
+    if(session?.enabled){const response=await fetch('/api/v1/auth/logout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':session.csrf_token||''},body:'{}'});if(!response.ok)throw new Error('LOGOUT_FAILED');}
+    clearSession();setError('');
+  }catch(e){setError(e instanceof Error?e.message:'LOGOUT_FAILED');}finally{setBusy(false);}}
   async function perform(operation:()=>Promise<void>){setBusy(true);setError("");try{await operation();await refresh();}catch(e){setError(e instanceof Error?e.message:"SERVICE_UNAVAILABLE");}finally{setBusy(false);}}
   async function openEmployee(e:Employee,kind:"trial"|"submit"){await perform(async()=>{setSelected(e);setAction(kind);setRun(null);setRunKey(crypto.randomUUID());setInputs(await api(`/employees/${e.id}/inputs`));setHistory(await api(`/employees/${e.id}`));});}
   const label=(value:string)=>status[value]?.[en?1:0]||value;
@@ -87,18 +138,18 @@ export default function WorkforcePage({sub,navigate=(path:string)=>{window.locat
   </Drawer>;
   return <PageActionsContext.Provider value={actionHost}><div className="workbench non1-management">
     <aside className="wb-sidebar">
-      <a className="wb-brand" href="/" onClick={e=>follow(e,"/")}><span className="wb-brand-mark">N+</span><span>No.N1<small>{t("数字员工服务平台","Digital workforce service platform")}</small></span></a>
+      <a className="wb-brand" href="/" onClick={e=>follow(e,"/")}><span className="wb-brand-mark">N+</span><span>No.N+1<small>{t("数字员工服务平台","Digital workforce service platform")}</small></span></a>
       <div className="wb-org"><span className="wb-org-icon">N</span><span>{data?.organization||t("企业待初始化","Enterprise setup required")}<small>{data?.access.department_ids!==null&&data?t("已授权部门","Authorized departments"):t("组织管理范围","Organization scope")}</small></span></div>
       {data?.organization_root&&<Navigation section={section} en={en} follow={follow}/>}
       <div className="wb-sidebar-bottom"><small>{t("由 DiOS 提供执行与治理能力","Execution and governance powered by DiOS")}</small></div>
     </aside>
-    <div className="non1-body"><header className="non1-toolbar"><PreferencesControls />{data&&<span className="non1-account">{data.actor} · {data.role==="reader"?t("只读成员","Reader"):data.access.manage_hierarchy?t("组织管理员","Organization administrator"):t("部门管理员","Department administrator")} <button onClick={()=>{setToken("");setLogin("");setData(null);setSelected(null);setHistory(null);setRun(null);setForm(null);setEdit(null);setInputs([]);}}>{t("退出","Sign out")}</button></span>}</header>
+    <div className="non1-body"><header className="non1-toolbar"><PreferencesControls />{data&&<span className="non1-account">{data.actor} · {data.role==="reader"?t("只读成员","Reader"):data.access.manage_hierarchy?t("组织管理员","Organization administrator"):t("部门管理员","Department administrator")} <button disabled={busy} onClick={()=>void signOut()}>{t("退出","Sign out")}</button></span>}</header>
     <main className="non1-content">
       <header className="non1-page-header"><div className="non1-page-title">      <h1>{page?(en?page.en:page.zh):t("页面不存在","Page not found")}</h1>
       <p className="wb-muted">{!page?.live?t("此功能尚未接入服务。","This function is not connected yet."):section==="jobs"?t("管理共同职责与任职要求。","Manage shared duties and job requirements."):section==="templates"?t("配置创建默认值，追溯每次版本变更。","Configure creation defaults and trace version changes."):section!=="organization"&&section!=="employees"?t("当前组织的员工与执行记录。","Employees and execution records in the current organization."):section==="organization"?t("维护部门层级、真人成员与负责人。","Manage departments, people and responsible owners."):t("从岗位模板建档，试运行后启用，保留工作与成果历史。","Create from a job template, validate a trial, then activate with retained work history.")}</p>
       {data?.organization_root&&<p className="page-scope">{data.access.department_ids===null?t("整个组织","Entire organization"):t("已授权部门：","Authorized departments: ")+(data.departments.map(d=>d.name).join("、")||t("尚未分配","Not assigned"))}</p>}</div><div className="page-actions" role="group" aria-label={t("页面操作","Page actions")}>{data?.organization_root&&<><button disabled={busy} onClick={()=>void perform(refresh)}>{t("刷新","Refresh")}</button>{data.access.manage_hierarchy&&section==="organization"&&<button disabled={busy} onClick={()=>{setDirty(false);setError("");setEdit(null);setForm("organization");}}>{t("企业设置","Enterprise settings")}</button>}</>}<div className="page-extension-actions" ref={setActionHost}/></div></header>
       {error&&!form&&!deletion&&<div role="alert" className="non1-error">{en?error:errors[error]||error}</div>}
-      {!data?<form className="non1-form wb-card" onSubmit={e=>{e.preventDefault();if(login===token)void perform(refresh);else setToken(login);}}><label>{t("No.N1 管理凭据","No.N1 management credential")}<input type="password" autoComplete="off" required value={login} onChange={e=>setLogin(e.target.value)}/></label><p>{t("使用平台管理员配置的凭据；仅在本页内存中保留。","Use the credential configured by your platform administrator. Kept in page memory only.")}</p><button className="wb-primary">{t("连接管理服务","Connect")}</button></form>:!data.organization_root?<section className="wb-card"><h2>{t("初始化企业","Set up your enterprise")}</h2><p>{t("此安装仅服务一家企业。填写企业名称后，再建立部门、成员与数字员工。","This installation serves one enterprise. Set its name, then add departments, people and digital employees.")}</p><button disabled={busy} onClick={()=>void perform(refresh)}>{t("刷新初始化状态","Refresh setup status")}</button>{data.access.manage_hierarchy?<form className="non1-form" onSubmit={e=>{e.preventDefault();const values=new FormData(e.currentTarget);void perform(async()=>{await api("/organization",{name:values.get("name"),expected_version:0},"PUT");});}}><fieldset disabled={busy}><label>{t("企业名称","Enterprise name")}<input name="name" required maxLength={120} autoComplete="organization"/></label><button className="wb-primary" disabled={busy}>{t("完成初始化","Complete setup")}</button></fieldset></form>:<p>{t("请联系企业管理员完成初始化。","Ask your enterprise administrator to complete setup.")}</p>}</section>:<>
+      {!data?(session===null?<section className="wb-card non1-form"><h2>{t("登录 No.N+1","Sign in to No.N+1")}</h2><p>{error?t("登录服务连接失败，请重试。","Unable to connect to the sign-in service. Please retry."):t("正在连接登录服务…","Connecting to the sign-in service…")}</p>{error&&<button onClick={()=>{setError('');void loadSession().catch(e=>setError(e.message));}}>{t("重试","Retry")}</button>}</section>:session.enabled?<section className="wb-card non1-form"><h2>{t("登录 No.N+1","Sign in to No.N+1")}</h2><p>{t("使用企业账号登录，访问已授权的组织、员工与工作。","Use your enterprise account to access authorized people, employees and work.")}</p><button className="wb-primary" disabled={session.authenticated&&!error} onClick={()=>{if(session.authenticated){void perform(refresh);return;}window.location.href='/api/v1/auth/login?next='+encodeURIComponent(window.location.pathname)+(error==='ACCOUNT_NOT_AUTHORIZED'?'&prompt=login':'');}}>{session.authenticated?(error?t("重试","Retry"):t("正在加载…","Loading…")):(error==="ACCOUNT_NOT_AUTHORIZED"?t("更换账号登录","Sign in with another account"):t("账号登录","Sign in"))}</button><small className="wb-muted">{t("账号由企业统一身份服务管理。退出将结束当前 No.N+1 会话。","Accounts are managed by your enterprise identity service. Signing out ends this No.N+1 session.")}</small></section>:<form className="non1-form wb-card" onSubmit={e=>{e.preventDefault();if(login===token)void perform(refresh);else setToken(login);}}><label>{t("No.N+1 管理凭据","No.N+1 management credential")}<input type="password" autoComplete="off" required value={login} onChange={e=>setLogin(e.target.value)}/></label><p>{t("使用平台管理员配置的凭据；仅在本页内存中保留。","Use the credential configured by your platform administrator. Kept in page memory only.")}</p><button className="wb-primary">{t("连接管理服务","Connect")}</button></form>):!data.organization_root?<section className="wb-card"><h2>{t("初始化企业","Set up your enterprise")}</h2><p>{t("此安装仅服务一家企业。填写企业名称后，再建立部门、成员与数字员工。","This installation serves one enterprise. Set its name, then add departments, people and digital employees.")}</p><button disabled={busy} onClick={()=>void perform(refresh)}>{t("刷新初始化状态","Refresh setup status")}</button>{data.access.manage_hierarchy?<form className="non1-form" onSubmit={e=>{e.preventDefault();const values=new FormData(e.currentTarget);void perform(async()=>{await api("/organization",{name:values.get("name"),expected_version:0},"PUT");});}}><fieldset disabled={busy}><label>{t("企业名称","Enterprise name")}<input name="name" required maxLength={120} autoComplete="organization"/></label><button className="wb-primary" disabled={busy}>{t("完成初始化","Complete setup")}</button></fieldset></form>:<p>{t("请联系企业管理员完成初始化。","Ask your enterprise administrator to complete setup.")}</p>}</section>:<>
 
 
       {editor}

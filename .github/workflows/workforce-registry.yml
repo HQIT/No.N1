@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r .deps/dios/backend/requirements.txt
-      - run: pip install ./.deps/dios/sdk/python ./applications/workforce-registry ./applications/directory-bridge
+      - run: pip install ./.deps/dios/sdk/python "./applications/workforce-registry[web]" ./applications/directory-bridge
       - run: python scripts/qualify_workforce_registry.py --output workspace/workforce
       - run: python scripts/qualify_directory_bridge.py --output workspace/directory
       - uses: actions/upload-artifact@v4

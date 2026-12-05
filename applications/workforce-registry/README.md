@@ -18,6 +18,8 @@ dios-workitem --help
 
 ## 初始化企业
 
+Web 登录支持标准 OIDC，账号复用统一 hqit-IdP-OIDC 或企业兼容提供方。No.N1 保存应用会话和权限映射，令牌留在服务端。配置、协议要求及统一 IdP 联调状态见[统一身份登录](../../docs/design/oidc-login.md)。未配置 OIDC 的开发实例保留原管理凭据入口。
+
 一个实例服务一家企业。新安装使用空状态目录，管理 API 配置中的 `organization` 留空或省略；管理员认证后在页面填写企业名称完成初始化。已有非空配置首次导入，保留所有既有数据；企业改名通过“企业设置”维护。产品不提供多租户及组织切换。
 
 `PUT /api/v1/organization` 接收 `{ "name": "企业名称", "expected_version": 0 }`；修改时传当前版本。未初始化前业务管理操作返回 `ORGANIZATION_SETUP_REQUIRED`。初始化不会授予 DiOS 执行权限。[完整安装边界与契约](../../docs/design/enterprise-initialization.md)

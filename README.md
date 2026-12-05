@@ -1,14 +1,14 @@
-# No.N1
+# No.N+1
 
 ### 数字员工服务平台 · 企业的第 N+1 个部门
 
-从组织和岗位出发，创建数字员工，验证能力，交付工作，复核可追溯成果。No.N1 面向企业协作，使用 [DiOS](https://github.com/HQIT/DiOS) 提供的执行、授权、恢复与证据能力。
+从组织和岗位出发，创建数字员工，验证能力，交付工作，复核可追溯成果。No.N+1 面向企业协作，使用 [DiOS](https://github.com/HQIT/DiOS) 提供的执行、授权、恢复与证据能力。
 
 [岗位、模板与员工](docs/design/jobs-templates-employees.md) · [员工生命周期与批量创建](docs/design/employee-lifecycle.md) · [企业初始化](docs/design/enterprise-initialization.md) · [组织与员工](docs/design/non1-management-36-37.md) · [部门权限](docs/design/department-access.md) · [标准互联与集成](docs/design/enterprise-directory-integration.md) · [部署](applications/workforce-registry/README.md) · [WBS 与开发计划](https://github.com/HQIT/No.N1/issues/1)
 
 ## 从企业开始
 
-每套 No.N1 服务一家企业。新安装业务数据为空，管理员首次登录后初始化企业根组织，再建立部门、成员和数字员工；左侧显示当前企业，不提供多租户或组织切换。企业改名保留稳定身份和历史。成员支持一个主部门与多个兼任部门，保留唯一身份，企业人数按人去重；[任职权限与 E2AG 衔接](docs/design/member-affiliations.md)。
+每套 No.N+1 服务一家企业。新安装业务数据为空，管理员首次登录后初始化企业根组织，再建立部门、成员和数字员工；左侧显示当前企业，不提供多租户或组织切换。企业改名保留稳定身份和历史。成员支持一个主部门与多个兼任部门，保留唯一身份，企业人数按人去重；[任职权限与 E2AG 衔接](docs/design/member-affiliations.md)。
 
 ```mermaid
 flowchart LR
@@ -72,6 +72,8 @@ flowchart LR
 
 ## 按部门协作
 
+登录接入复用统一 IdP：身份服务管理账号与密码，No.N+1 按稳定身份映射组织管理员、部门管理员和只读成员。已接通统一 hqit IdP 的真实账号登录与 SSO，支持服务端自动续期、空闲 30 分钟/最长 8 小时会话、退出与未授权账号换号重试；5 分钟访问令牌由统一 IdP 刷新。[登录架构与部署配置](docs/design/oidc-login.md) · [真实登录证据](docs/qualification/oidc-client-20261205.md) · [自动续期验证](docs/qualification/oidc-renewal-20261205.md)
+
 ```mermaid
 flowchart LR
  A[组织管理员] --> O[组织层级与管理范围]
@@ -88,7 +90,7 @@ flowchart LR
 
 ```mermaid
 flowchart TB
- A[客户应用系统] --> N[No.N1 数字员工服务平台]
+ A[客户应用系统] --> N[No.N+1 数字员工服务平台]
  N -->|版本化 API / Python SDK| D[DiOS Agent OS]
  D --> I[Infrastructure · Linux / 容器 / K8s]
  D --> H[Agentic Harness 与工具]
@@ -96,7 +98,7 @@ flowchart TB
  D --> E[E2AG · 准入 / 执行 / 工具 / 结果授权]
 ```
 
-No.N1 与 DiOS 分别建库、部署和发布。组织、岗位、人员及工作项属于 No.N1；执行租约、尝试、会话、工具授权和产物属于 DiOS。客户专属流程在上层应用实现。[仓库与契约边界](docs/migration/repository-split.md)
+No.N+1 与 DiOS 分别建库、部署和发布。组织、岗位、人员及工作项属于 No.N+1；执行租约、尝试、会话、工具授权和产物属于 DiOS。客户专属流程在上层应用实现。[仓库与契约边界](docs/migration/repository-split.md)
 
 ## 开始使用
 

@@ -10,7 +10,7 @@ function currentPath() {
 export default function Non1App() {
   const [path,setPath]=useState(currentPath);
   useEffect(()=>{
-    document.title="No.N1";
+    document.title="No.N+1";
     const changed=()=>setPath(currentPath());
     window.addEventListener("popstate",changed);
     window.addEventListener("hashchange",changed);

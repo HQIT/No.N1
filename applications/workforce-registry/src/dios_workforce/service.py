@@ -77,13 +77,26 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
     check(len({x['id'] for x in operators}) == len(operators), 'DUPLICATE_OPERATOR')
     for operator in operators:
         Access(operator)
-        check(len(load(operator['token_file'],private=True).strip())>=32,'OPERATOR_TOKEN_TOO_SHORT')
+        check(operator.get('token_file') or (config.get('oidc') and operator.get('oidc_subject')), 'OPERATOR_AUTH_REQUIRED')
+        if operator.get('token_file'):
+            check(len(load(operator['token_file'],private=True).strip())>=32,'OPERATOR_TOKEN_TOO_SHORT')
+
+    oidc = None
+    if config.get('oidc'):
+        from .oidc import OIDCLogin
+        oidc = OIDCLogin(config)
+        oidc.mount(app)
+    else:
+        @app.get('/api/v1/auth/session')
+        async def auth_mode():
+            return dict(enabled=False, authenticated=False)
 
     @app.middleware('http')
     async def boundary(request,call_next):
         if request.method not in ('GET','HEAD'):
             origin=request.headers.get('origin')
-            if origin and origin not in config.get('allowed_origins',[]):
+            allowed_origins = config.get('allowed_origins', []) + ([oidc.public_url] if oidc else [])
+            if origin and origin not in allowed_origins:
                 return JSONResponse({'error':'ORIGIN_DENIED'},status_code=403)
             if request.headers.get('content-type','').split(';')[0] != 'application/json':
                 return JSONResponse({'error':'JSON_REQUIRED'},status_code=415)
@@ -99,8 +112,13 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
 
     async def actor(request:Request):
         auth=request.headers.get('authorization','')
+        if not auth and oidc:
+            operator, _ = await oidc.authenticate(request)
+            if request.method!='GET' and operator['role']!='admin':raise HTTPException(403,'ADMIN_REQUIRED')
+            return operator['id']
         supplied=auth[7:] if auth.startswith('Bearer ') else ''
         for operator in operators:
+            if not operator.get('token_file') or not operator.get('enabled', True):continue
             expected=load(operator['token_file'],private=True).decode().strip()
             if supplied and hmac.compare_digest(hashlib.sha256(supplied.encode()).digest(),hashlib.sha256(expected.encode()).digest()):
                 if request.method!='GET' and operator['role']!='admin':raise HTTPException(403,'ADMIN_REQUIRED')
