@@ -6,6 +6,12 @@
 
 [岗位与权限](docs/design/job-role-mapping-10.md) · [人工介入接口](docs/design/human-intervention-15.md) · [工作与成果 API](docs/design/work-api-14.md) · [岗位、模板与员工](docs/design/jobs-templates-employees.md) · [员工生命周期与批量创建](docs/design/employee-lifecycle.md) · [企业初始化](docs/design/enterprise-initialization.md) · [组织与员工](docs/design/non1-management-36-37.md) · [部门权限](docs/design/department-access.md) · [标准互联与集成](docs/design/enterprise-directory-integration.md) · [部署](applications/workforce-registry/README.md) · [WBS 与开发计划](https://github.com/HQIT/No.N1/issues/1)
 
+## 近期能力接入
+
+下一步优先完成 [#28 现有授权服务复用评估](https://github.com/HQIT/No.N1/issues/28)，再接 [#26 工作空间与资料](https://github.com/HQIT/No.N1/issues/26)、[#27 知识来源与成果引用](https://github.com/HQIT/No.N1/issues/27)。相关页面仍标为未开放；[范围、复用依据与菜单安排](docs/planning/capability-integration-plan.md)。
+
+业务人工介入入口由客户应用提供，工作详情保留状态与记录，主导航已撤下独立审批占位。Studio 独立用途待明确，暂保留占位；岗位和员工配置继续使用现有入口。
+
 ## 从企业开始
 
 每套 No.N+1 服务一家企业。新安装业务数据为空，管理员首次登录后初始化企业根组织，再建立部门、成员和数字员工；左侧显示当前企业，不提供多租户或组织切换。企业改名保留稳定身份和历史。成员支持一个主部门与多个兼任部门，保留唯一身份，企业人数按人去重；[任职权限与 E2AG 衔接](docs/design/member-affiliations.md)。

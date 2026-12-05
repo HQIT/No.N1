@@ -76,6 +76,21 @@
       "id": "N1-ORG-03",
       "issue_url": "https://github.com/HQIT/No.N1/issues/17",
       "parent_issue_url": "https://github.com/HQIT/No.N1/issues/2"
+    },
+    {
+      "id": "N1-SPACE-01",
+      "issue_url": "https://github.com/HQIT/No.N1/issues/26",
+      "parent_issue_url": "https://github.com/HQIT/No.N1/issues/1"
+    },
+    {
+      "id": "N1-KNOW-01",
+      "issue_url": "https://github.com/HQIT/No.N1/issues/27",
+      "parent_issue_url": "https://github.com/HQIT/No.N1/issues/1"
+    },
+    {
+      "id": "N1-ACCESS-01",
+      "issue_url": "https://github.com/HQIT/No.N1/issues/28",
+      "parent_issue_url": "https://github.com/HQIT/No.N1/issues/1"
     }
   ],
   "policy": "状态、顺序、依赖与证据在 GitHub Issues 维护；此文件仅为稳定链接索引。",
