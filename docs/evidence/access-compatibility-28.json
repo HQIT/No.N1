@@ -1,0 +1,155 @@
+{
+  "mode": "isolated-contract-assessment",
+  "application_version": "0.7.11",
+  "access_commit": "151dceb1a5ceae1f34a877e8f0dff5518b61202e",
+  "source_sha256": {
+    "services/access-service/src/di_access/authorization/policy.py": "5044d026a60fcd428de89319605e7a81cc4b2175fa8a57d7bc0b8d3dd145e199",
+    "services/access-service/src/di_access/infrastructure/directory.py": "b9976c9dce51df5045dbabfe6e4668d025c2156711c482f82a95b349ce44d240",
+    "services/access-service/src/di_access/interfaces/http.py": "b089388011c41b8ea52378c657828284695959348b344c093b2794faf701a220"
+  },
+  "scope": "Actual No.N+1 SQLite policy and access-service policy/SCIM reader; synthetic grants and intercepted directory transport; proposed composition only.",
+  "excluded": [
+    "remote service timeout and malformed response handling",
+    "PostgreSQL integration",
+    "deployed HTTP authentication",
+    "production migration",
+    "remote adapter implementation"
+  ],
+  "results": [
+    {
+      "case": "manage-own-department",
+      "local": true,
+      "service_policy": true,
+      "proposed_composition": true,
+      "expected": true,
+      "passed": true
+    },
+    {
+      "case": "reader-cannot-write-other-scope",
+      "local": false,
+      "service_policy": false,
+      "proposed_composition": false,
+      "expected": false,
+      "passed": true
+    },
+    {
+      "case": "read-secondary-department",
+      "local": true,
+      "service_policy": true,
+      "proposed_composition": true,
+      "expected": true,
+      "passed": true
+    },
+    {
+      "case": "cross-department-denied",
+      "local": false,
+      "service_policy": false,
+      "proposed_composition": false,
+      "expected": false,
+      "passed": true
+    },
+    {
+      "case": "no-grants-default-deny",
+      "local": false,
+      "service_policy": false,
+      "proposed_composition": false,
+      "expected": false,
+      "passed": true
+    },
+    {
+      "case": "revoked-grants-denied",
+      "local": false,
+      "service_policy": false,
+      "proposed_composition": false,
+      "expected": false,
+      "passed": true
+    },
+    {
+      "case": "removed-affiliation-requires-app-check",
+      "local": false,
+      "service_policy": true,
+      "proposed_composition": false,
+      "expected": false,
+      "passed": true
+    },
+    {
+      "case": "disabled-member-requires-app-check",
+      "local": false,
+      "service_policy": true,
+      "proposed_composition": false,
+      "expected": false,
+      "passed": true
+    },
+    {
+      "case": "stale-group-membership-requires-source-reconciliation",
+      "local": false,
+      "service_policy": true,
+      "proposed_composition": false,
+      "expected": false,
+      "passed": true
+    },
+    {
+      "case": "explicit-organization-admin",
+      "local": true,
+      "service_policy": true,
+      "proposed_composition": true,
+      "expected": true,
+      "passed": true
+    },
+    {
+      "case": "global-capabilities-are-not-resource-permission",
+      "passed": true,
+      "allowed": false
+    },
+    {
+      "case": "scim-current-group",
+      "observed": [
+        "g1"
+      ],
+      "passed": true
+    },
+    {
+      "case": "scim-inactive-user",
+      "observed": [],
+      "passed": true
+    },
+    {
+      "case": "scim-membership-revoked",
+      "observed": [],
+      "passed": true
+    },
+    {
+      "case": "scim-ambiguous-identity",
+      "observed": {
+        "status": 503,
+        "reason": "DIRECTORY_UNAVAILABLE"
+      },
+      "passed": true
+    },
+    {
+      "case": "scim-network-failure",
+      "observed": {
+        "status": 503,
+        "reason": "DIRECTORY_UNAVAILABLE"
+      },
+      "passed": true
+    },
+    {
+      "case": "scim-unconfigured",
+      "observed": {
+        "status": 503,
+        "reason": "DIRECTORY_NOT_CONFIGURED"
+      },
+      "passed": true
+    },
+    {
+      "case": "scim-invalid-group-format",
+      "observed": {
+        "status": 503,
+        "reason": "DIRECTORY_UNAVAILABLE"
+      },
+      "passed": true
+    }
+  ],
+  "passed": 18
+}

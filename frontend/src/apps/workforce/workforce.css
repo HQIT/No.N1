@@ -130,3 +130,9 @@
 .non1-management .wb-sidebar .non1-navigation-dialog nav{display:flex;flex-direction:column;flex:1;min-height:0;gap:4px;margin:0;padding:16px;overflow-y:auto;overscroll-behavior:contain}
 .non1-management .non1-navigation-dialog nav a{display:flex;white-space:normal;min-height:44px}
 .mobile-navigation-toggle:focus-visible,.non1-navigation-dialog button:focus-visible,.non1-navigation-dialog a:focus-visible{outline:2px solid var(--wb-blue);outline-offset:2px}
+
+.non1-management .non1-about-link{display:block;border:0;padding:4px 0;margin-bottom:6px;color:var(--wb-ink)}
+.non1-management .non1-about-mobile{display:none}
+.non1-about-product dl{margin:24px 0}.non1-about-product dl>div{display:grid;grid-template-columns:110px minmax(0,1fr);gap:16px;padding:12px 0;border-bottom:1px solid var(--wb-line)}
+.non1-about-product dt{color:var(--wb-muted)}.non1-about-product dd{margin:0;overflow-wrap:anywhere}.non1-license-text{font-size:13px;line-height:1.7;overflow-wrap:anywhere}.non1-license-text h1{font-size:18px}.non1-license-text h2{font-size:16px;margin-top:24px}
+@media(max-width:760px){.non1-management .non1-about-mobile{display:inline-flex;align-items:center;min-height:44px;margin-left:auto}.non1-about-product dl>div{grid-template-columns:88px minmax(0,1fr);gap:12px}}

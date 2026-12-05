@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import EmptyState from "../../components/EmptyState";
 import {PageActionsContext} from "./pageActionsContext";
 import Drawer from "../../components/Drawer";
+import AboutProduct from "./AboutProduct";
 import PreferencesControls from "../../components/PreferencesControls";
 import { usePreferences } from "../../lib/preferences";
 import "../workbench/workbench.css";
@@ -146,9 +147,9 @@ export default function WorkforcePage({sub,navigate=(path:string)=>{window.locat
       <a className="wb-brand" href="/" onClick={e=>follow(e,"/")}><span className="wb-brand-mark">N+</span><span>No.N+1<small>{t("数字员工服务平台","Digital workforce service platform")}</small></span></a>
       <div className="wb-org"><span className="wb-org-icon">N</span><span>{data?.organization||t("企业待初始化","Enterprise setup required")}<small>{data?.access.department_ids!==null&&data?t("已授权部门","Authorized departments"):t("组织管理范围","Organization scope")}</small></span></div>
       {data?.organization_root&&<Navigation manageAccess={data.access.manage_hierarchy} section={section} en={en} follow={follow}/>}
-      <div className="wb-sidebar-bottom"><small>{t("由 DiOS 提供执行与治理能力","Execution and governance powered by DiOS")}</small></div>
+      <div className="wb-sidebar-bottom"><AboutProduct en={en}/><small>{t("由 DiOS 提供执行与治理能力","Execution and governance powered by DiOS")}</small></div>
     </aside>
-    <div className="non1-body"><header className="non1-toolbar"><PreferencesControls />{data&&<span className="non1-account">{data.actor} · {data.role==="reader"?t("只读成员","Reader"):data.access.manage_hierarchy?t("组织管理员","Organization administrator"):t("部门管理员","Department administrator")} <button disabled={busy} onClick={()=>void signOut()}>{t("退出","Sign out")}</button></span>}</header>
+    <div className="non1-body"><header className="non1-toolbar"><PreferencesControls /><AboutProduct en={en} compact/>{data&&<span className="non1-account">{data.actor} · {data.role==="reader"?t("只读成员","Reader"):data.access.manage_hierarchy?t("组织管理员","Organization administrator"):t("部门管理员","Department administrator")} <button disabled={busy} onClick={()=>void signOut()}>{t("退出","Sign out")}</button></span>}</header>
     <main className="non1-content">
       <header className="non1-page-header"><div className="non1-page-title">      <h1>{page?(en?page.en:page.zh):t("页面不存在","Page not found")}</h1>
       <p className="wb-muted">{!page?.live?t("此功能尚未接入服务。","This function is not connected yet."):section==="authorization"?t("配置用户组、身份关联及平台权限范围。","Configure groups, identity links and application permissions."):section==="jobs"?t("管理共同职责与任职要求。","Manage shared duties and job requirements."):section==="templates"?t("配置创建默认值，追溯每次版本变更。","Configure creation defaults and trace version changes."):section==="work"?t("分派工作，跟踪执行，查看每轮成果。","Assign work, track execution and inspect each round’s results."):section==="executions"?t("查看直接执行与试运行记录；每项工作的多轮执行可在工作详情中查看。","Browse direct executions and trials; each work item’s rounds are available in its details."):section!=="organization"&&section!=="employees"?t("当前组织的员工与执行记录。","Employees and execution records in the current organization."):section==="organization"?t("维护部门层级、真人成员与负责人。","Manage departments, people and responsible owners."):t("从岗位模板建档，试运行后启用，保留工作与成果历史。","Create from a job template, validate a trial, then activate with retained work history.")}</p>
