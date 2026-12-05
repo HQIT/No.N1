@@ -1,5 +1,6 @@
 """Bounded local qualification; uses installed application wheel and isolated fixtures."""
 import argparse
+from importlib.metadata import version
 import hashlib
 import json
 import os
@@ -52,7 +53,7 @@ def main():
     report = {"result": "PASS" if result.wasSuccessful() and not result.skipped else "FAIL",
               "observed_at": start, "duration_seconds": round(time.time()-start, 3),
               "tests_run": result.testsRun, "cases": cases,
-              "application": "dios-directory-bridge==0.2.0",
+              "application": "dios-directory-bridge==" + version("dios-directory-bridge"),
               "installed_module_sha256": hashlib.sha256(Path(installed.__file__).read_bytes()).hexdigest(),
               "source_hashes": {p: hashlib.sha256(((DIOS if p.startswith(('backend/','sdk/','cli/')) else ROOT)/p).read_bytes()).hexdigest() for p in sources},
               "conditions": {"database": "isolated temporary SQLite", "identity": "synthetic independent principals",

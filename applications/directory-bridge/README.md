@@ -104,3 +104,10 @@ PYTHONPATH=backend:backend/tests python scripts/qualify_directory_bridge.py \
 42 项测试通过：安装后包、本地 SCIM HTTP 服务与真实 CLI/API/E2AG 在隔离 SQLite 上验证部门任务及成果隔离、条件请求、成员移除、账号停用、删除、限流恢复、独占发布、旧版本拒绝、回执丢失恢复、重新启用不复活旧授权。Worker 使用确定性测试适配器，不调用外部模型。
 
 数据模型采用 [SCIM Core Schema（RFC 7643）](https://www.rfc-editor.org/rfc/rfc7643.html)，完整列表语义参考 [SCIM Protocol §3.4.2（RFC 7644）](https://www.rfc-editor.org/rfc/rfc7644.html#section-3.4.2)。该实现消费标准格式的完整导出；没有声明提供完整 SCIM 服务端。授权规则由受信平台产生、执行端再次校验的职责划分与 [OPA 外部数据接入](https://www.openpolicyagent.org/docs/external-data)一致；本切片复用 DiOS 现有 E2AG 更新入口。
+
+
+## No.N+1 组织目录读取
+
+0.3 提供 `dios_directory.directory.DirectoryClient`，复用原 SCIM 连接、私有凭据、响应限额与错误类型，增加 ServiceProviderConfig 探测、Users/Groups 完整分页读取和重复读取校验。No.N+1 管理包负责组织映射、持久预览与确认事务；本包不持有 No.N+1 业务数据库。原已知资源同步、重试账本和 DiOS 权限发布保持原有路径。
+
+[配置与协议契约](../../docs/design/enterprise-directory-integration.md#scim-目录预览与确认同步9) · [#9 验证](../../docs/qualification/scim-directory-9.md)

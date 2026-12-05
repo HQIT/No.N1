@@ -112,3 +112,13 @@
 .employee-details ul{padding-left:20px;margin:8px 0}
 .employee-details li{margin:4px 0}
 @media(max-width:760px){.non1-content>.non1-metrics{grid-template-columns:1fr}}
+
+/* Directory review uses the shared organization drawer and action bar. */
+.directory-source,.directory-record {padding:16px 0;border-bottom:1px solid var(--wb-border,#e4e8f0)}
+.directory-source .non1-actions {justify-content:space-between}
+.directory-history {display:block;margin-top:8px}
+.directory-preview {margin-top:24px}
+.directory-preview h4 {margin-top:24px;margin-bottom:12px}
+.directory-record small,.directory-origin {display:block;color:var(--wb-muted,#64748b);margin-top:4px}
+.directory-record p {margin-top:8px;margin-bottom:0;overflow-wrap:anywhere}
+.directory-preview li {margin:8px 0}

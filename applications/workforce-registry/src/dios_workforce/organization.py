@@ -1,5 +1,6 @@
 """No.N1 organization references; no organization semantics enter DiOS."""
 import json
+from contextlib import contextmanager
 from uuid import uuid4
 from .registry import check, encoded
 
@@ -8,6 +9,9 @@ class Organization:
         self.r = registry
         self.db = registry.db
         self.db.executescript("""
+        CREATE TABLE IF NOT EXISTS non1_directory_ownership (
+          local_id TEXT PRIMARY KEY, source TEXT NOT NULL, kind TEXT NOT NULL, resource_id TEXT NOT NULL,
+          UNIQUE(source,kind,resource_id));
         CREATE TABLE IF NOT EXISTS non1_organization (
           singleton INTEGER PRIMARY KEY CHECK(singleton=1), id TEXT NOT NULL UNIQUE,
           name TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1);
@@ -43,6 +47,19 @@ class Organization:
         # Preserve stable member IDs; legacy department_id remains the primary affiliation.
         self.db.execute("INSERT OR IGNORE INTO non1_memberships(member_id,department_id) SELECT id,department_id FROM non1_members")
         self.db.commit()
+
+    @contextmanager
+    def transaction(self):
+        if self.db.in_transaction:
+            yield
+        else:
+            with self.db:
+                yield
+
+    def require_local(self, id):
+        if not getattr(self, 'directory_write', False):
+            check(not self.db.execute('SELECT 1 FROM non1_directory_ownership WHERE local_id=?', (id,)).fetchone(),
+                  'DIRECTORY_MANAGED_FIELD')
 
     def memberships(self, member):
         return [dict(r) for r in self.db.execute('SELECT department_id,position FROM non1_memberships WHERE member_id=? ORDER BY rowid',(member,))]
@@ -107,7 +124,8 @@ class Organization:
         check(self.r.get(employee)['state'] != 'deleted', 'EMPLOYEE_DELETED')
         return row
 
-    def save_department(self, value, actor, id=None):
+    def save_department(self, value, actor, id=None, *, new_id=None):
+        if id:self.require_local(id)
         parent=value.get('parent_id');leader=value.get('leader_id')
         if parent:
             self.active('departments',parent)
@@ -116,7 +134,7 @@ class Organization:
                 check(current != id, 'DEPARTMENT_CYCLE')
                 current=self.get('departments',current)['parent_id']
         if leader:self.active('members',leader)
-        with self.db:
+        with self.transaction():
             if id:
                 old=self.get('departments',id)
                 check(not old['deleted_at'],'ORGANIZATION_OBJECT_DELETED')
@@ -130,12 +148,13 @@ class Organization:
                     (value['name'],parent,leader,value['active'],id))
             else:
                 check(value['expected_version']==0,'ORGANIZATION_VERSION_CONFLICT')
-                id='dept-'+uuid4().hex
+                id=new_id or 'dept-'+uuid4().hex
                 self.db.execute('INSERT INTO non1_departments(id,name,parent_id,leader_id,active) VALUES (?,?,?,?,?)',(id,value['name'],parent,leader,value['active']))
             self.audit(actor,'department.saved',id,value)
         return self.get('departments',id)
 
-    def save_member(self,value,actor,id=None):
+    def save_member(self,value,actor,id=None, *, new_id=None):
+        if id:self.require_local(id)
         old=self.get('members',id) if id else None
         primary=value['department_id']
         memberships=value.get('memberships')
@@ -147,7 +166,7 @@ class Organization:
         ids=[m['department_id'] for m in memberships]
         check(primary in ids and len(set(ids))==len(ids),'INVALID_MEMBERSHIPS')
         for department in ids:self.active('departments',department)
-        with self.db:
+        with self.transaction():
             if old:
                 check(not old['deleted_at'],'ORGANIZATION_OBJECT_DELETED')
                 check(old['version']==value['expected_version'],'ORGANIZATION_VERSION_CONFLICT')
@@ -161,7 +180,7 @@ class Organization:
                 self.db.execute('UPDATE non1_members SET name=?,department_id=?,active=?,version=version+1 WHERE id=?',(value['name'],primary,value['active'],id))
             else:
                 check(value['expected_version']==0,'ORGANIZATION_VERSION_CONFLICT')
-                id='member-'+uuid4().hex
+                id=new_id or 'member-'+uuid4().hex
                 self.db.execute('INSERT INTO non1_members(id,name,department_id,active) VALUES (?,?,?,?)',(id,value['name'],primary,value['active']))
             self.db.execute('DELETE FROM non1_memberships WHERE member_id=?',(id,))
             self.db.executemany('INSERT INTO non1_memberships VALUES (?,?,?)',[(id,m['department_id'],m.get('position','')) for m in memberships])
@@ -169,6 +188,7 @@ class Organization:
         return self.get('members',id)
 
     def delete(self, table, id, version, actor):
+        self.require_local(id)
         check(table in ('departments', 'members'), 'INVALID_COLLECTION')
         with self.db:
             row = self.get(table, id)
@@ -187,6 +207,7 @@ class Organization:
         return self.get(table, id)
 
     def restore(self, table, id, version, actor):
+        self.require_local(id)
         check(table in ('departments', 'members'), 'INVALID_COLLECTION')
         with self.db:
             row = self.get(table, id)
