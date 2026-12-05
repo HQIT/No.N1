@@ -7,8 +7,15 @@ declare const __NON1_LICENSE__:string;
 
 export default function AboutProduct({en}:{en:boolean}) {
  const [open,setOpen]=useState(false);
- return <><button type="button" className="non1-about-link" aria-haspopup="dialog" onClick={()=>setOpen(true)}>{en?'About No.N+1':'关于 No.N+1'}</button>
+ return <><AboutSummary en={en} onOpen={()=>setOpen(true)}/>
  {open&&<AboutDialog en={en} onClose={()=>setOpen(false)}/>}</>;
+}
+
+export function AboutSummary({en,onOpen}:{en:boolean;onOpen:()=>void}) {
+ return <button type="button" className="non1-about-link" aria-haspopup="dialog" onClick={onOpen}>
+ <span className="non1-about-heading"><span>No.N+1 <span className="non1-about-version">v{__NON1_VERSION__}</span></span><span aria-hidden="true">›</span></span>
+ <span className="non1-about-meta">© ECNU · {en?'License service not connected':'许可服务未接入'}</span>
+ </button>;
 }
 
 export function AboutDialog({en,onClose}:{en:boolean;onClose:()=>void}) {

@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState, type ReactNode} from 'react';
-import {AboutDialog} from './AboutProduct';
+import {AboutDialog,AboutSummary} from './AboutProduct';
 import Chevron from '../../components/Chevron';
 import {sections,navigationGroups} from './routes';
 
@@ -35,7 +35,7 @@ export default function Navigation({section,en,follow,manageAccess=false,showPag
  {mobileOpen&&<dialog ref={dialog} id="mobile-navigation" className="non1-navigation-dialog" aria-label={en?'Main navigation':'主导航'} aria-modal="true" onCancel={e=>{e.preventDefault();setMobileOpen(false);}} onClick={e=>{if(e.target===e.currentTarget){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)setMobileOpen(false);}}}>
  <header><div><strong>No.N+1</strong><span>{en?'Navigation':'导航'}</span></div><button type="button" aria-label={en?'Close navigation':'关闭导航'} onClick={()=>setMobileOpen(false)}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
  <nav aria-label={en?'Navigation destinations':'导航页面'}>{showPages&&items('mobile')}</nav>
- <footer><button type="button" className="non1-about-link" aria-haspopup="dialog" onClick={()=>{setMobileOpen(false);setAboutOpen(true);}}>{en?'About No.N+1':'关于 No.N+1'}</button></footer>
+ <footer><AboutSummary en={en} onOpen={()=>{setMobileOpen(false);setAboutOpen(true);}}/></footer>
  </dialog>}
  {aboutOpen&&<AboutDialog en={en} onClose={()=>setAboutOpen(false)}/>}</>;
 }
