@@ -24,6 +24,9 @@ class Organization:
         CREATE TABLE IF NOT EXISTS non1_memberships (
           member_id TEXT NOT NULL, department_id TEXT NOT NULL, position TEXT NOT NULL DEFAULT '',
           PRIMARY KEY(member_id,department_id));
+        CREATE TABLE IF NOT EXISTS non1_membership_jobs (
+          member_id TEXT NOT NULL, department_id TEXT NOT NULL, job_id TEXT,
+          PRIMARY KEY(member_id,department_id));
         CREATE TABLE IF NOT EXISTS non1_assignments (
           employee TEXT PRIMARY KEY, department_id TEXT NOT NULL, owner_id TEXT NOT NULL, account TEXT UNIQUE NOT NULL);
         CREATE TABLE IF NOT EXISTS non1_employee_drafts (
@@ -62,7 +65,7 @@ class Organization:
                   'DIRECTORY_MANAGED_FIELD')
 
     def memberships(self, member):
-        return [dict(r) for r in self.db.execute('SELECT department_id,position FROM non1_memberships WHERE member_id=? ORDER BY rowid',(member,))]
+        return [dict(r) for r in self.db.execute('SELECT m.department_id,m.position,j.job_id FROM non1_memberships m LEFT JOIN non1_membership_jobs j ON j.member_id=m.member_id AND j.department_id=m.department_id WHERE m.member_id=? ORDER BY m.rowid',(member,))]
 
     def member_view(self, row):
         return dict(row,memberships=[dict(m,is_primary=m['department_id']==row['department_id']) for m in self.memberships(row['id'])])
@@ -184,6 +187,7 @@ class Organization:
                 self.db.execute('INSERT INTO non1_members(id,name,department_id,active) VALUES (?,?,?,?)',(id,value['name'],primary,value['active']))
             self.db.execute('DELETE FROM non1_memberships WHERE member_id=?',(id,))
             self.db.executemany('INSERT INTO non1_memberships VALUES (?,?,?)',[(id,m['department_id'],m.get('position','')) for m in memberships])
+            self.db.execute('DELETE FROM non1_membership_jobs WHERE member_id=? AND department_id NOT IN (SELECT department_id FROM non1_memberships WHERE member_id=?)',(id,id))
             self.audit(actor,'member.saved',id,dict(value,memberships=memberships))
         return self.get('members',id)
 

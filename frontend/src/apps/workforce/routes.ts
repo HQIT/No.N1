@@ -7,6 +7,7 @@ export const sections = [
   {id:"jobs",path:"/jobs",zh:"岗位",en:"Jobs",live:true},
   {id:"templates",path:"/job-templates",zh:"岗位模板",en:"Job templates",live:true},
   {id:"organization",path:"/organization",zh:"组织与成员",en:"Organization & people",live:true},
+  {id:"authorization",path:"/authorization",zh:"用户组与权限",en:"Groups & access",live:true},
   {id:"workspaces",path:"/workspaces",zh:"工作空间",en:"Workspaces",live:false},
   {id:"knowledge",path:"/knowledge",zh:"知识与记忆",en:"Knowledge & memory",live:false},
   {id:"studio",path:"/studio",zh:"Studio",en:"Studio",live:false},
@@ -27,6 +28,7 @@ export const employeePages = new Set(['employees','jobs','templates']);
 
 export const workPages = new Set(['work','executions']);
 export const navigationGroups = [
+  {id:'organization',zh:'组织管理',en:'Organization',pages:new Set(['organization','authorization'])},
   {id:'work',zh:'工作与成果',en:'Work & results',pages:workPages},
   {id:'employee',zh:'员工管理',en:'Employee management',pages:employeePages},
 ];

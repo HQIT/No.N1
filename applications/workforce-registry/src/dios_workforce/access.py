@@ -7,10 +7,13 @@ class AccessDenied(Exception):
 
 
 class Access:
-    def __init__(self, operator):
+    def __init__(self, operator, *, write=False):
         self.role = operator['role']
         self.departments = operator.get('department_ids')
         self.accounts = operator.get('account_ids')
+        self.write_departments = operator.get('write_department_ids',self.departments if self.role=='admin' else [])
+        self.sources = operator.get('permission_sources',[])
+        if write:self.departments=self.write_departments
         for values in (self.departments, self.accounts):
             check(values is None or (isinstance(values, list) and len(values) <= 500
                 and all(isinstance(x, str) and x for x in values)
@@ -21,7 +24,10 @@ class Access:
 
     @property
     def manage_hierarchy(self):
-        return self.role == 'admin' and self.departments is None
+        return self.role == 'admin' and self.write_departments is None
+
+    def can_manage(self, department):
+        return self.role=='admin' and (self.write_departments is None or department in self.write_departments)
 
     def allows(self, department):
         return self.departments is None or department in self.departments
@@ -47,10 +53,11 @@ class Access:
 
     def require_member_write(self, organization, member):
         self.require_member(organization, member)
-        for m in organization.memberships(member):self.require_department(m['department_id'])
+        for m in organization.memberships(member):
+            if not self.can_manage(m['department_id']):raise AccessDenied('DEPARTMENT_ACCESS_DENIED')
         # Global edits affect every affiliation and employee/lead reference.
         for row in organization.db.execute('SELECT department_id FROM non1_assignments WHERE owner_id=? UNION SELECT id FROM non1_departments WHERE leader_id=?', (member, member)):
-            self.require_department(row[0])
+            if not self.can_manage(row[0]):raise AccessDenied('DEPARTMENT_ACCESS_DENIED')
 
     def member_view(self, organization, member):
         visible=[m for m in member['memberships'] if self.allows(m['department_id'])]
@@ -59,7 +66,7 @@ class Access:
         except AccessDenied:can_edit=False
         primary=member['department_id'] if self.allows(member['department_id']) else None
         return dict(member,memberships=visible,primary_department_id=primary,
-                    department_id=primary or visible[0]['department_id'],can_edit=can_edit)
+                    department_id=primary or visible[0]['department_id'],can_edit=can_edit,can_assign_jobs=can_edit)
 
     def available_accounts(self, accounts):
         if self.role != 'admin': return []

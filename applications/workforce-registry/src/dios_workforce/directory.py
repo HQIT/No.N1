@@ -140,7 +140,7 @@ class Directory:
         try:
             o = Organization(SimpleNamespace(db=shadow));o.directory_write=True
             # Validate only organization dependencies; never copy task or artifact history.
-            for table in ('non1_organization','non1_departments','non1_members','non1_memberships','non1_assignments','non1_directory_ownership'):
+            for table in ('non1_organization','non1_departments','non1_members','non1_memberships','non1_membership_jobs','non1_assignments','non1_directory_ownership'):
                 columns=[r[1] for r in self.db.execute('PRAGMA table_info('+table+')')]
                 shadow.executemany('INSERT INTO '+table+' ('+','.join(columns)+') VALUES ('+','.join('?' for _ in columns)+')',
                                    self.db.execute('SELECT '+','.join(columns)+' FROM '+table))
