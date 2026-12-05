@@ -5,11 +5,15 @@ import Drawer from '../../components/Drawer';
 declare const __NON1_VERSION__:string;
 declare const __NON1_LICENSE__:string;
 
-export default function AboutProduct({en,compact=false}:{en:boolean;compact?:boolean}) {
+export default function AboutProduct({en}:{en:boolean}) {
  const [open,setOpen]=useState(false);
+ return <><button type="button" className="non1-about-link" aria-haspopup="dialog" onClick={()=>setOpen(true)}>{en?'About No.N+1':'关于 No.N+1'}</button>
+ {open&&<AboutDialog en={en} onClose={()=>setOpen(false)}/>}</>;
+}
+
+export function AboutDialog({en,onClose}:{en:boolean;onClose:()=>void}) {
  const close=en?'Close':'关闭';
- return <><button type="button" className={compact?'non1-about-mobile':'non1-about-link'} aria-haspopup="dialog" onClick={()=>setOpen(true)}>{en?'About':'关于'}{!compact&&' No.N+1'}</button>
- {open&&<Drawer title={en?'About No.N+1':'关于 No.N+1'} closeLabel={close} onClose={()=>setOpen(false)} footer={<button type="button" onClick={()=>setOpen(false)}>{close}</button>}>
+ return <Drawer title={en?'About No.N+1':'关于 No.N+1'} closeLabel={close} onClose={onClose} footer={<button type="button" onClick={onClose}>{close}</button>}>
  <div className="non1-about-product"><h3>No.N+1</h3><p>{en?'Digital workforce service platform':'数字员工服务平台'}</p>
  <dl><div><dt>{en?'Version':'版本'}</dt><dd>{__NON1_VERSION__}</dd></div>
  <div><dt>{en?'Copyright':'版权'}</dt><dd>© {en?'East China Normal University (ECNU)':'华东师范大学（ECNU）'}</dd></div>
@@ -17,5 +21,5 @@ export default function AboutProduct({en,compact=false}:{en:boolean;compact?:boo
  <p className="wb-muted">{en?'Personal and internal organizational use is free under the source license. Development or delivery for others, redistribution and external commercial services require written authorization.':'个人及组织内部自用免费；代开发、代交付、二次分发和对外商业服务须取得书面商业授权。'}</p>
  <p className="wb-muted">{en?'Commercial entitlements and expiry are not currently verified. Account permissions are managed under Groups & access.':'当前尚未核验商业授权范围与有效期。账号操作权限在“用户组与权限”管理。'}</p>
  <h3>{en?'Source license (Chinese)':'源码使用许可'}</h3><div className="non1-license-text"><ReactMarkdown>{__NON1_LICENSE__}</ReactMarkdown></div>
- </div></Drawer>}</>;
+ </div></Drawer>;
 }
