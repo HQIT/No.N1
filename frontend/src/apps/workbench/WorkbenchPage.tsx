@@ -220,7 +220,7 @@ export default function WorkbenchPage({ sub }: { sub: string }) {
         <a href="#workbench/employee/overview" className="wb-brand">
           <span className="wb-brand-mark">N+</span>
           <span>
-            No.N1<small>{translateUI("数字员工服务平台")}</small>
+            No.N+1<small>{translateUI("数字员工服务平台")}</small>
           </span>
         </a>
         <div className="wb-org">
@@ -643,7 +643,7 @@ export default function WorkbenchPage({ sub }: { sub: string }) {
             </Card>
           )}
           <footer className="wb-footer">
-            <span>{translateUI("No.N1 · 工作有归属，执行可追溯，成果可验收")}</span>
+            <span>{translateUI("No.N+1 · 工作有归属，执行可追溯，成果可验收")}</span>
             <span>{translateUI("演示数据水位")}{translateUI(snapshot.watermark)}</span>
           </footer>
         </main>
@@ -667,7 +667,7 @@ function WorkDetail({
   const canAct = role !== "admin" && !terminal;
   const result = `# ${work.title}
 
-> No.N1 合成场景成果，供交互评审。
+> No.N+1 合成场景成果，供交互评审。
 
 ## 输入
 ${s.input}

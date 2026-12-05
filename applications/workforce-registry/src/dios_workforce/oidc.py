@@ -1,6 +1,8 @@
 """OIDC relying party: Authlib owns the protocol; No.N1 owns opaque app sessions."""
+import asyncio
+import fcntl
 import hashlib
-from contextlib import contextmanager
+from contextlib import contextmanager, asynccontextmanager
 import hmac
 import ipaddress
 import json
@@ -14,6 +16,8 @@ from urllib.parse import urlsplit
 
 import httpx
 from authlib.integrations.starlette_client import OAuth
+from authlib.integrations.httpx_client import AsyncOAuth2Client
+from authlib.common.errors import AuthlibBaseError
 from authlib.integrations.base_client.errors import OAuthError
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -73,6 +77,32 @@ class SessionStore:
                                  (self.key(secret), kind)).fetchone()
         return dict(json.loads(row[1]), expires_at=row[0]) if row and row[0] > time.time() else None
 
+    def update(self, secret, data):
+        data = dict(data)
+        expires = data.pop('expires_at')
+        with self.connect() as db:
+            return db.execute('UPDATE sessions SET data=? WHERE key=? AND kind=? AND expires=? AND expires>?',
+                              (json.dumps(data), self.key(secret), 'session', expires, time.time())).rowcount == 1
+
+    @asynccontextmanager
+    async def locked(self, secret):
+        # Bounded local OS locks serialize refresh/logout across local workers.
+        path = self.path.parent / ('session-lock-' + str(int(self.key(secret)[:4], 16) % 64))
+        fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        try:
+            deadline = time.monotonic() + 15
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        raise HTTPException(503, 'IDENTITY_UNAVAILABLE')
+                    await asyncio.sleep(.02)
+            yield
+        finally:
+            os.close(fd)
+
     def delete(self, secret):
         with self.connect() as db:
             db.execute('DELETE FROM sessions WHERE key=?', (self.key(secret or ''),))
@@ -107,8 +137,10 @@ class OIDCLogin:
         self.secure = urlsplit(self.public_url).scheme == 'https'
         self.callback = self.public_url + '/api/v1/auth/callback'
         self.client_id = cfg['client_id']
-        self.max_age = cfg.get('session_seconds', 3600)
+        self.max_age = cfg.get('session_seconds', 28800)
         check(type(self.max_age) is int and 60 <= self.max_age <= 28800, 'INVALID_SESSION_DURATION')
+        self.idle_age = cfg.get('idle_seconds', min(1800, self.max_age))
+        check(type(self.idle_age) is int and 60 <= self.idle_age <= self.max_age, 'INVALID_IDLE_DURATION')
         self.operators = config['operators']
         subjects = [o['oidc_subject'] for o in self.operators if o.get('oidc_subject')]
         check(subjects and len(set(subjects)) == len(subjects), 'OIDC_SUBJECT_MAPPING_REQUIRED')
@@ -137,6 +169,8 @@ class OIDCLogin:
             raise OAuthError(error='issuer_mismatch')
         for key in ('authorization_endpoint', 'token_endpoint', 'userinfo_endpoint', 'jwks_uri'):
             self.validate_url(metadata[key])
+        if metadata.get('revocation_endpoint'):
+            self.validate_url(metadata['revocation_endpoint'])
         if 'RS256' not in metadata.get('id_token_signing_alg_values_supported', []):
             raise OAuthError(error='unsupported_algorithm')
         # Restrict verification even if discovery advertises additional algorithms.
@@ -160,29 +194,94 @@ class OIDCLogin:
                 request.headers.get('x-csrf-token', '').encode(), session['csrf'].encode()):
             raise HTTPException(403, 'CSRF_REQUIRED')
 
-    async def authenticate(self, request):
+    async def revoke(self, token):
+        if not token.get('refresh_token'):
+            return
+        metadata = await self.metadata()
+        endpoint = metadata.get('revocation_endpoint')
+        if endpoint:
+            async with AsyncOAuth2Client(self.client_id, self.client.client_secret,
+                                         **self.client.client_kwargs) as client:
+                response = await client.revoke_token(endpoint, token=token['refresh_token'],
+                                                     token_type_hint='refresh_token')
+                response.raise_for_status()
+
+    async def renew(self, session):
+        token = session['token']
+        if float(token.get('expires_at', session['expires_at'])) > time.time() + 30:
+            return
+        if not token.get('refresh_token'):
+            if float(token.get('expires_at', session['expires_at'])) <= time.time():
+                raise HTTPException(401, 'SESSION_EXPIRED')
+            return
+        metadata = await self.metadata()
+        async with AsyncOAuth2Client(self.client_id, self.client.client_secret,
+                                     **self.client.client_kwargs) as client:
+            renewed = await client.refresh_token(metadata['token_endpoint'], refresh_token=token['refresh_token'])
+        expiry = float(renewed['expires_at'])
+        if not renewed.get('access_token') or not math.isfinite(expiry) or expiry <= time.time():
+            raise ValueError('Invalid refreshed token')
+        if renewed.get('id_token'):
+            # OIDC 12.2: a refreshed ID token is optional; subject/issuer must stay bound.
+            claims = await self.client.parse_id_token(renewed, nonce=None, leeway=0,
+                claims_options={'iss': {'essential': True, 'value': self.issuer},
+                                'sub': {'essential': True, 'value': session['sub']},
+                                'exp': {'essential': True}})
+            if claims.get('nonce') is not None and claims['nonce'] != session.get('nonce'):
+                raise OAuthError(error='identity_changed')
+        session['token'] = {k: renewed[k] for k in ('access_token','token_type','expires_at','refresh_token') if k in renewed}
+
+    async def authenticate(self, request, *, activity=False):
         secret = request.cookies.get(self.cookie)
-        session = self.store.get(secret, 'session')
-        operator = self.operator(session['sub']) if session and session['issuer'] == self.issuer and session.get('client_id') == self.client_id else None
-        if not session or not operator or operator['id'] != session['actor']:
+        if not secret or len(secret) > 128:
             raise HTTPException(401, 'SESSION_EXPIRED')
-        if request.method not in ('GET', 'HEAD'):
-            self.csrf(request, session)
-        # Check the standard UserInfo endpoint: disabled accounts/OP sessions fail closed.
-        try:
-            await self.metadata()
-            info = await self.client.userinfo(token=session['token'])
-        except httpx.HTTPStatusError as exc:
-            if exc.response.status_code in (400, 401, 403):
+        async with self.store.locked(secret):
+            session = self.store.get(secret, 'session')
+            operator = self.operator(session['sub']) if session and session['issuer'] == self.issuer and session.get('client_id') == self.client_id else None
+            if not session or not operator or operator['id'] != session['actor'] or session.get('idle_expires_at', session['expires_at']) <= time.time():
+                self.store.delete(secret)
+                raise HTTPException(401, 'SESSION_EXPIRED')
+            if request.method not in ('GET', 'HEAD'):
+                self.csrf(request, session)
+            try:
+                await self.metadata()
+                await self.renew(session)
+                # Persist rotated credentials before any subsequent network operation.
+                if not self.store.update(secret, session):
+                    raise HTTPException(401, 'SESSION_EXPIRED')
+                info = await self.client.userinfo(token={k:v for k,v in session['token'].items() if k in ('access_token','token_type')})
+            except HTTPException as exc:
+                if exc.status_code == 401:
+                    self.store.delete(secret)
+                raise
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code in (400, 401, 403):
+                    self.store.delete(secret)
+                    raise HTTPException(401, 'SESSION_EXPIRED') from exc
+                raise HTTPException(503, 'IDENTITY_UNAVAILABLE') from exc
+            except AuthlibBaseError as exc:
+                if exc.error in ('invalid_grant', 'invalid_token', 'identity_changed'):
+                    self.store.delete(secret)
+                    raise HTTPException(401, 'SESSION_EXPIRED') from exc
+                raise HTTPException(503, 'IDENTITY_UNAVAILABLE') from exc
+            except JoseError as exc:
                 self.store.delete(secret)
                 raise HTTPException(401, 'SESSION_EXPIRED') from exc
-            raise HTTPException(503, 'IDENTITY_UNAVAILABLE') from exc
-        except (httpx.HTTPError, OAuthError, JoseError, ValueError, KeyError, RegistryError) as exc:
-            raise HTTPException(503, 'IDENTITY_UNAVAILABLE') from exc
-        if info.get('sub') != session['sub']:
-            self.store.delete(secret)
-            raise HTTPException(401, 'SESSION_EXPIRED')
-        return operator, session
+            except (httpx.HTTPError, ValueError, KeyError, RegistryError) as exc:
+                raise HTTPException(503, 'IDENTITY_UNAVAILABLE') from exc
+            if info.get('sub') != session['sub']:
+                self.store.delete(secret)
+                raise HTTPException(401, 'SESSION_EXPIRED')
+            if activity:
+                session['idle_expires_at'] = min(time.time() + self.idle_age, session['expires_at'])
+                if not self.store.update(secret, session):
+                    raise HTTPException(401, 'SESSION_EXPIRED')
+            return operator, session
+
+    @staticmethod
+    def session_view(operator, current):
+        return dict(enabled=True, authenticated=True, actor=operator['id'], csrf_token=current['csrf'],
+                    expires_at=min(current['expires_at'], current.get('idle_expires_at', current['expires_at'])))
 
     def mount(self, app):
         @app.get('/api/v1/auth/login')
@@ -225,15 +324,18 @@ class OIDCLogin:
                 if not operator:
                     error = 'ACCOUNT_NOT_AUTHORIZED'
                     raise OAuthError(error='unmapped_subject')
-                expires = min(float(token['expires_at']), float(info['exp']), time.time() + self.max_age)
+                expires = min(float(token['expires_at']), float(info['exp']))
                 if not math.isfinite(expires) or expires <= time.time():
                     raise OAuthError(error='expired_token')
+                # ID token expiry validates authentication; it is not the app-session deadline.
+                absolute = time.time() + self.max_age if token.get('refresh_token') else min(expires, time.time()+self.max_age)
                 secret = self.store.put('session', dict(actor=operator['id'], issuer=self.issuer, client_id=self.client_id,
-                    sub=info['sub'], csrf=secrets.token_urlsafe(32),
-                    token={'access_token': token['access_token'], 'token_type': token.get('token_type', 'Bearer')}), expires)
+                    sub=info['sub'], nonce=info.get('nonce'), csrf=secrets.token_urlsafe(32),
+                    idle_expires_at=min(absolute, time.time()+self.idle_age),
+                    token={k: token[k] for k in ('access_token','token_type','expires_at','refresh_token') if k in token}), absolute)
                 self.store.delete(request.cookies.get(self.cookie))
                 response = RedirectResponse(self.return_path(pending['next']), status_code=303)
-                self.set_cookie(response, self.cookie, secret, max(1, int(expires-time.time())))
+                self.set_cookie(response, self.cookie, secret, max(1, int(absolute-time.time())))
             except (httpx.HTTPError, OAuthError, JoseError, ValueError, KeyError, TypeError, RegistryError):
                 response = RedirectResponse('/?login_error=' + error, status_code=303)
             response.delete_cookie(self.transaction_cookie, path='/')
@@ -251,16 +353,29 @@ class OIDCLogin:
                 response = JSONResponse(dict(enabled=True, authenticated=False))
                 response.delete_cookie(self.cookie, path='/')
                 return response
-            return dict(enabled=True, authenticated=True, actor=operator['id'],
-                        csrf_token=current['csrf'], expires_at=current['expires_at'])
+            return self.session_view(operator, current)
+
+        @app.post('/api/v1/auth/activity')
+        async def activity(request: Request):
+            operator, current = await self.authenticate(request, activity=True)
+            return self.session_view(operator, current)
 
         @app.post('/api/v1/auth/logout')
         async def logout(request: Request):
             # Local logout works during IdP outages and never recreates a session.
-            current = self.store.get(request.cookies.get(self.cookie), 'session')
-            if current:
-                self.csrf(request, current)
-            self.store.delete(request.cookies.get(self.cookie))
+            secret = request.cookies.get(self.cookie)
+            if secret and len(secret) <= 128:
+                async with self.store.locked(secret):
+                    current = self.store.get(secret, 'session')
+                    if current:
+                        self.csrf(request, current)
+                    self.store.delete(secret)
+                    if current:
+                        try:
+                            await self.revoke(current['token'])
+                        except (httpx.HTTPError, AuthlibBaseError, JoseError, ValueError, KeyError, RegistryError):
+                            # Local logout still completes during provider outages.
+                            pass
             self.store.delete(request.cookies.get(self.transaction_cookie))
             response = JSONResponse(dict(authenticated=False))
             response.delete_cookie(self.cookie, path='/')
