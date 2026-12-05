@@ -2,6 +2,7 @@ import {useCallback,useEffect,useState} from 'react';
 import DetailTabs from '../../components/DetailTabs';
 import Drawer from '../../components/Drawer';
 import EmptyState from '../../components/EmptyState';
+import {WorkSpaces} from './SpacePanel';
 import PageActions from './PageActions';
 import type {Employee} from './EmployeePanel';
 import './work-panel.css';
@@ -65,7 +66,7 @@ export default function WorkPanel({api,en,admin,employees,departments,refreshSig
     {row&&detail&&<Drawer title={row.specification.title} closeLabel={t('关闭','Close')} busy={busy} onClose={close} footer={<button disabled={busy} onClick={close}>{t('关闭','Close')}</button>}>
       {alert}<DetailTabs label={t('工作详情','Work details')} tabs={[{id:'work',label:t('工作与成果','Work & results')},{id:'events',label:t('事件记录','Events')+` (${detail.events.length})`}]} value={detailTab} onChange={setDetailTab}>
       <div hidden={detailTab!=='work'}><section className="work-summary"><p><strong>{label(row.status)}</strong> · {t('第','Round ')}{row.round_number}{t('轮','')}</p><p>{row.round_goal||row.specification.goal}</p><dl><dt>{t('工作编号','Work ID')}</dt><dd>{row.id}</dd><dt>{t('登记输入','Registered input')}</dt><dd>{row.specification.sample}</dd><dt>{t('完成条件','Completion condition')}</dt><dd>{row.metadata?.completion==='result'?t('成果校验通过','Verified result'):row.metadata?.completion==='manual'?t('人工确认','Human confirmation'):t('沿用历史配置','Historical configuration')}</dd><dt>{t('期望完成时间','Due date')}</dt><dd>{row.metadata?.due_at?new Date(row.metadata.due_at).toLocaleString():t('未设置','Not set')}</dd><dt>{t('最近观测','Last observation')}</dt><dd>{when(row.metadata?.observed_at)}</dd></dl>{row.metadata?.observation_error&&<p role="status">{t('观测过期，当前展示最近已确认状态。','Observation is stale. Showing the last confirmed state.')}</p>}</section>
-      {row.read_only&&<p className="wb-muted">{t('历史工作保留原状态和关联，此处只读。','Historical states and references are retained. This record is read-only here.')}</p>}
+      <WorkSpaces api={api} en={en} workId={row.id}/>{row.read_only&&<p className="wb-muted">{t('历史工作保留原状态和关联，此处只读。','Historical states and references are retained. This record is read-only here.')}</p>}
       {admin&&!row.read_only&&<section className="work-operations">
         {['created','bound'].includes(row.state)&&<form className="non1-form" onSubmit={e=>{e.preventDefault();void act('assign',{employee:new FormData(e.currentTarget).get('employee')});}}><label>{t('分派员工','Assign employee')}<select name="employee" required defaultValue={row.employee||''}><option value="">{t('选择已启用员工','Choose an active employee')}</option>{active.filter(e=>e.assignment.department_id===row.metadata?.department_id).map(e=><option key={e.id} value={e.id}>{e.definition.name}</option>)}</select></label><button disabled={busy}>{t('保存分派','Save assignment')}</button>{active.length===0&&<small>{t('请先在数字员工页面完成启用。','Activate a digital employee first.')}</small>}</form>}
         {['bound','dispatching'].includes(row.state)&&<button className="wb-primary" disabled={busy} onClick={()=>void act('dispatch')}>{row.state==='dispatching'?t('继续提交对账','Reconcile submission'):t('开始执行','Start execution')}</button>}

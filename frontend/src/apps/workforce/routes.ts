@@ -7,7 +7,7 @@ export const sections = [
   {id:"templates",path:"/job-templates",zh:"岗位模板",en:"Job templates",live:true},
   {id:"organization",path:"/organization",zh:"组织与成员",en:"Organization & people",live:true},
   {id:"authorization",path:"/authorization",zh:"用户组与权限",en:"Groups & access",live:true},
-  {id:"workspaces",path:"/workspaces",zh:"工作空间",en:"Workspaces",live:false},
+  {id:"workspaces",path:"/workspaces",zh:"工作空间",en:"Workspaces",live:true},
   {id:"knowledge",path:"/knowledge",zh:"知识与记忆",en:"Knowledge & memory",live:false},
   {id:"studio",path:"/studio",zh:"Studio",en:"Studio",live:false},
   {id:"governance",path:"/governance",zh:"运行与治理",en:"Operations & governance",live:false},
