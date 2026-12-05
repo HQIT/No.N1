@@ -4,7 +4,7 @@
 
 从组织和岗位出发，创建数字员工，验证能力，交付工作，复核可追溯成果。No.N+1 面向企业协作，使用 [DiOS](https://github.com/HQIT/DiOS) 提供的执行、授权、恢复与证据能力。
 
-[岗位、模板与员工](docs/design/jobs-templates-employees.md) · [员工生命周期与批量创建](docs/design/employee-lifecycle.md) · [企业初始化](docs/design/enterprise-initialization.md) · [组织与员工](docs/design/non1-management-36-37.md) · [部门权限](docs/design/department-access.md) · [标准互联与集成](docs/design/enterprise-directory-integration.md) · [部署](applications/workforce-registry/README.md) · [WBS 与开发计划](https://github.com/HQIT/No.N1/issues/1)
+[工作与成果 API](docs/design/work-api-14.md) · [岗位、模板与员工](docs/design/jobs-templates-employees.md) · [员工生命周期与批量创建](docs/design/employee-lifecycle.md) · [企业初始化](docs/design/enterprise-initialization.md) · [组织与员工](docs/design/non1-management-36-37.md) · [部门权限](docs/design/department-access.md) · [标准互联与集成](docs/design/enterprise-directory-integration.md) · [部署](applications/workforce-registry/README.md) · [WBS 与开发计划](https://github.com/HQIT/No.N1/issues/1)
 
 ## 从企业开始
 
@@ -34,15 +34,21 @@ flowchart LR
 
 ## 一项工作如何落地
 
+在“工作与成果 → 工作列表”创建目标，分派数字员工，跟踪执行并下载成果。完成条件可选成果校验通过后完成或人工确认；退回返工和失败重试保留原工作 ID、历轮 Run 与成果。右侧抽屉查看完整历史，列表按部门、员工、状态和标题筛选。
+
 ```mermaid
 flowchart LR
- O[组织与岗位模板] --> E[创建数字员工]
- E --> T[试运行与成果核验]
- T --> P[启用员工]
- P --> W[发起工作]
- W --> R[成果复核 / 退回返工]
- R --> H[历史与证据]
+ W[创建工作] --> A[分派数字员工]
+ A --> R[DiOS 受控执行]
+ R --> V[成果校验]
+ V --> C[满足完成条件]
+ V --> H[人工确认]
+ H --> C
+ H -->|退回| N[新轮次 · 保留旧成果]
+ N --> R
 ```
+
+迪特西等客户应用通过工作 API 接入，在上层定义业务表单与流程。No.N+1 管理工作记录和员工，DiOS 管理执行和 E2AG；统一 IdP 负责登录。[接口、状态及历史规则](docs/design/work-api-14.md)。
 
 组织管理提供部门导航、上下级调整、负责人配置、人员搜索与调动。创建与编辑统一在右侧抽屉完成，表单独立滚动、保存操作固定在底部。部门和成员可删除到回收站并恢复，关联引用由服务端保护。组织管理员管理全局，部门管理员在获准范围管理成员和数字员工，只读账号查看同范围历史与成果。数字员工使用独立身份和岗位模板，经过真实试运行再启用；工作、运行和成果保持关联，停用沿 E2AG 链路撤销执行权限。
 
@@ -82,7 +88,7 @@ flowchart LR
  T2 --> E2[新员工创建快照]
 ```
 
-侧栏最多两级；详情使用右侧抽屉及页签。岗位、模板、员工各自有稳定 URL，支持浏览器前进后退；窄屏导航折叠。[模板、历史与导航契约](docs/design/template-configuration-history.md) · [管理界面布局](docs/design/management-layout.md)
+侧栏最多两级：“工作与成果”下分为工作列表与执行记录，直接执行和试运行保留独立口径。员工职责和组织回收站使用右侧抽屉，工作事件使用详情页签，目录同步记录直接列出。岗位、模板、员工各自有稳定 URL，支持浏览器前进后退；窄屏导航折叠。[模板、历史与导航契约](docs/design/template-configuration-history.md) · [管理界面布局](docs/design/management-layout.md)
 
 ## 按部门协作
 
@@ -112,7 +118,7 @@ flowchart TB
  D --> E[E2AG · 准入 / 执行 / 工具 / 结果授权]
 ```
 
-No.N+1 与 DiOS 分别建库、部署和发布。组织、岗位、人员及工作项属于 No.N+1；执行租约、尝试、会话、工具授权和产物属于 DiOS。客户专属流程在上层应用实现。[仓库与契约边界](docs/migration/repository-split.md)
+No.N+1 与 DiOS 分别建库、部署和发布。组织、岗位、人员及工作项属于 No.N+1；执行租约、尝试、会话、工具授权和产物属于 DiOS。客户专属流程在上层应用实现，工作流引擎通过外部接口对接。No.N+1 独立维护应用定义，DiOS SDK/API 保持版本兼容。[仓库与契约边界](docs/migration/repository-split.md) · [工作与成果的职责、状态及实现范围](docs/design/workitem-14-boundary.md)
 
 ## 开始使用
 
@@ -126,6 +132,8 @@ npm ci
 npm run build
 ```
 
+管理服务通过 `.venv/bin/non1-server --config /srv/non1/non1.json` 独立启动，DiOS 使用配置中的 API 地址连接。[独立开发与分层验证](docs/design/independent-development.md)。
+
 前端产物为 `frontend/dist`，站点根路径 `/`；`/organization`、`/employees` 和 `/work` 分别提供组织、员工和工作入口。反向代理示例见 [nginx 配置](deploy/non1/nginx.conf)。管理服务使用独立配置、数据库和凭据，启动参数及模板示例见 [服务说明](applications/workforce-registry/README.md)。
 
 当前管理员使用预置身份。员工运行与启停均通过 DiOS SDK；启停使用限定主体的管理凭据、版本检查和持久回执，断开响应后可沿原意图接续。E2AG 撤权由 DiOS 执行。[配置与恢复](docs/design/employee-lifecycle-api.md)。真实企业目录与 SSO 联验仍是开放项。当前目录桥接已覆盖已知资源的 SCIM 生命周期与权限映射，完整 HR 部门导入需要目标系统适配。
@@ -134,6 +142,6 @@ npm run build
 
 [GitHub Issues](https://github.com/HQIT/No.N1/issues/1) 统一管理 WBS、执行顺序、依赖与验收。当前管理交互及删除恢复见 [#7](https://github.com/HQIT/No.N1/issues/7)，登录见 [#8](https://github.com/HQIT/No.N1/issues/8)，标准目录互联见 [#9](https://github.com/HQIT/No.N1/issues/9)。[抽屉与删除契约](docs/design/management-interactions.md)。
 
-跨仓库 CI 固定 [DiOS 契约版本](contracts/dios.lock.json)，验证员工生命周期、WorkItem、E2AG 撤权及目录同步。岗位、模板和员工边界的 33 项后端回归、16 项前端测试、构建、Lint 与浏览器路径通过，[验证证据](docs/evidence/job-catalog-20261204.json)。既有原生五进程/E2AG 和目录桥接证据沿用；真实业务、SSO、外部目录及主体管理 API/SDK 替换分别在原任务中验收。
+默认应用 CI 使用独立测试入口，不加载 DiOS 后端。公开 SDK 固定 [DiOS 契约版本](contracts/dios.lock.json)，No.N+1 应用定义独立维护。真实执行与 E2AG 联合测试由 DiOS 仓库维护，双方接口继续按版本化契约验证。140 个原测试方法按职责分别保留，No.N+1 的应用、开发和测试代码已清除 DiOS 后端导入。当前实例以独立 API 与 Worker 运行，业务数据和原历史保留。[迁移与联验](docs/design/independent-development.md)。岗位、模板和员工边界的 33 项后端回归、16 项前端测试、构建、Lint 与浏览器路径通过，[验证证据](docs/evidence/job-catalog-20261204.json)。既有原生五进程/E2AG 和目录桥接证据沿用；真实业务、SSO、外部目录及主体管理 API/SDK 替换分别在原任务中验收。
 
 [组织与身份 #2](https://github.com/HQIT/No.N1/issues/2) · [数字员工 #3](https://github.com/HQIT/No.N1/issues/3) · [WorkItem #4](https://github.com/HQIT/No.N1/issues/4) · [运营 #5](https://github.com/HQIT/No.N1/issues/5)

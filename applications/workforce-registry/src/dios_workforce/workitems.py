@@ -83,11 +83,11 @@ class WorkItems:
                 **Interventions(self).history(work_id),**Compensations(self).history(work_id),'events':[dict(r) for r in self.db.execute(
             'SELECT * FROM work_events WHERE work_id=? ORDER BY sequence',(work_id,))]}
 
-    async def create(self, work_id, title, kind, sample, goal, reviewer):
+    async def create(self, work_id, title, kind, sample, goal, reviewer=None):
         identifier(work_id);identifier(kind);identifier(sample)
         check(isinstance(title,str) and 0<len(title)<=500,'INVALID_TITLE')
         check(isinstance(goal,str) and 0<len(goal)<=8000,'INVALID_GOAL')
-        identity=principal(await reviewer.identity())
+        identity=principal(await reviewer.identity()) if reviewer is not None else None
         spec={'title':title,'kind':kind,'sample':sample,'goal':goal}
         if self.db.execute('SELECT id FROM work_items WHERE id=?',(work_id,)).fetchone():
             old=self.get(work_id)
@@ -110,7 +110,7 @@ class WorkItems:
         actor=self.registry.get(employee)
         check(actor['state']=='active','EMPLOYEE_NOT_ACTIVE')
         identity=json.loads(actor['identity'])
-        check(identity['subject']!=row['reviewer']['subject'] or identity['issuer']!=row['reviewer']['issuer'],
+        check(row['reviewer'] is None or identity['subject']!=row['reviewer']['subject'] or identity['issuer']!=row['reviewer']['issuer'],
               'SELF_REVIEW_DENIED')
         check(row['specification']['kind'] in self.registry.revision(employee,actor['active'])['bindings'],
               'WORK_TYPE_UNAVAILABLE')
@@ -143,23 +143,28 @@ class WorkItems:
             self.event(work_id,'dispatched',{'run_id':result['run_id']})
         return self.get(work_id)
 
-    async def rework(self, work_id, reviewer, employee_client, goal, key, *, expected_version):
+    async def rework(self, work_id, reviewer, employee_client, goal, key, *, expected_version, retry_failed=False):
         identifier(key)
         check(isinstance(goal,str) and 0<len(goal.strip())<=8000,'INVALID_GOAL')
         row=self.get(work_id)
         check(not self.db.execute('SELECT 1 FROM work_groups WHERE parent_id=?',(work_id,)).fetchone(),
               'GROUP_REWORK_REQUIRES_REPLANNING')
         await self.reviewer(row,reviewer)
-        request=encoded({'goal':goal,'expected_version':expected_version})
+        request=encoded(dict(goal=goal,expected_version=expected_version,**({'retry_failed':True} if retry_failed else {})))
         old=self.db.execute('SELECT request,receipt FROM rework_receipts WHERE work_id=? AND request_key=?',
                             (work_id,key)).fetchone()
         if old:
             check(old['request']==request,'REWORK_IDEMPOTENCY_CONFLICT')
             return json.loads(old['receipt'])
         check(row['version']==expected_version,'WORK_ITEM_VERSION_CONFLICT')
-        check(row['state']=='needs_revision' and row['decision']['decision']=='reject','WORK_ITEM_NOT_RETURNED')
-        _,evidence=await self.evidence(row,reviewer)
-        check(evidence is not None and evidence==row['evidence'],'REVIEW_EVIDENCE_CHANGED')
+        if retry_failed:
+            check(row['state']=='execution_failed','WORK_ITEM_NOT_FAILED')
+            run,_=await self.evidence(row,reviewer)
+            check(run['state'] in ('failed','cancelled','canceled'),'EXECUTION_NOT_TERMINAL')
+        else:
+            check(row['state']=='needs_revision' and row['decision']['decision']=='reject','WORK_ITEM_NOT_RETURNED')
+            _,evidence=await self.evidence(row,reviewer)
+            check(evidence is not None and evidence==row['evidence'],'REVIEW_EVIDENCE_CHANGED')
         actor=self.registry.get(row['employee'])
         check(actor['state']=='active','EMPLOYEE_NOT_ACTIVE')
         definition=self.registry.revision(row['employee'],actor['active'])
@@ -171,12 +176,13 @@ class WorkItems:
                 round_number=round_number+1,round_goal=?,employee_revision=?,run_id=NULL,evidence=NULL,decision=NULL
                 WHERE id=?""",(goal,actor['active'],work_id))
             receipt=self.get(work_id)
-            self.event(work_id,'rework_created',{'key':key,'previous_round':row['round_number'],
+            self.event(work_id,'retry_created' if retry_failed else 'rework_created',{'key':key,'previous_round':row['round_number'],
                 'previous_run_id':row['run_id'],'employee_revision':actor['active'],'goal':goal})
             self.db.execute('INSERT INTO rework_receipts VALUES (?,?,?,?)',(work_id,key,request,encoded(receipt)))
         return receipt
 
     async def reviewer(self, row, client):
+        check(row['reviewer'] is not None,'APPLICATION_REVIEW_POLICY_REQUIRED')
         check(principal(await client.identity())==row['reviewer'],'REVIEWER_IDENTITY_MISMATCH')
 
     async def evidence(self, row, client):
@@ -184,6 +190,8 @@ class WorkItems:
         check(run['id']==row['run_id'],'RUN_IDENTITY_MISMATCH')
         if run['state']!='succeeded': return run,None
         check(bool(run.get('artifacts')),'RESULT_EVIDENCE_REQUIRED')
+        if getattr(self,'require_result_artifact',False):
+            check(any(a.get('kind')=='result' for a in run['artifacts']),'RESULT_EVIDENCE_REQUIRED')
         refs=[]
         for artifact in run['artifacts']:
             blob=await client.artifact(row['run_id'],artifact['id'])

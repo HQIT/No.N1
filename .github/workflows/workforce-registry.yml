@@ -1,4 +1,4 @@
-name: No.N1 contracts
+name: No.N1 application contracts
 on:
   push:
     branches: [main]
@@ -9,26 +9,23 @@ permissions:
 jobs:
   contracts:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      DIOS_SOURCE: ${{ github.workspace }}/.deps/dios
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: HQIT/DiOS
-          ref: b1bea986b1b4b507906b77c3553ae7f561cd2e69
-          path: .deps/dios
-      - run: cmp contracts/v1/domain.schema.json .deps/dios/contracts/v1/domain.schema.json
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install -r .deps/dios/backend/requirements.txt
-      - run: pip install ./.deps/dios/sdk/python "./applications/workforce-registry[web]" ./applications/directory-bridge
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s scripts/tests -v
+      - name: Check pinned public runtime schema
+        run: |
+          contract_revision=$(python -c 'import json,re; v=json.load(open("contracts/dios.lock.json"))["revision"]; assert re.fullmatch("[0-9a-f]{40}",v); print(v)')
+          curl --fail --silent --show-error --retry 2 --connect-timeout 10 --max-time 60 "https://raw.githubusercontent.com/HQIT/DiOS/$contract_revision/contracts/v1/domain.schema.json" -o "$RUNNER_TEMP/dios-runtime.schema.json"
+          python scripts/check_contract_boundaries.py --dios-schema "$RUNNER_TEMP/dios-runtime.schema.json"
       - run: python scripts/qualify_workforce_registry.py --output workspace/workforce
       - run: python scripts/qualify_directory_bridge.py --output workspace/directory
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: contract-evidence
+          name: application-contract-evidence
           path: workspace/

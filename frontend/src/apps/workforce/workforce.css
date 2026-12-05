@@ -106,11 +106,6 @@
 .non1-content>.non1-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
 .employee-summary{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .non1-content .non1-grid .non1-actions button{padding:6px 10px;min-height:34px;font-size:12px}
-.employee-details{margin-top:14px;padding-top:12px;border-top:1px solid var(--wb-line);font-size:13px}
-.employee-details summary{cursor:pointer;color:var(--wb-muted);line-height:1.6}
-.employee-details[open] summary{color:var(--wb-ink);margin-bottom:12px}
-.employee-details ul{padding-left:20px;margin:8px 0}
-.employee-details li{margin:4px 0}
 @media(max-width:760px){.non1-content>.non1-metrics{grid-template-columns:1fr}}
 
 /* Directory review uses the shared organization drawer and action bar. */
@@ -122,3 +117,4 @@
 .directory-record small,.directory-origin {display:block;color:var(--wb-muted,#64748b);margin-top:4px}
 .directory-record p {margin-top:8px;margin-bottom:0;overflow-wrap:anywhere}
 .directory-preview li {margin:8px 0}
+.employee-profile{overflow-wrap:anywhere}.employee-profile p{white-space:pre-wrap}.employee-profile li{margin:8px 0}

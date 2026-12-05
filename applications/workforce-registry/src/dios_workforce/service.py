@@ -456,6 +456,8 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
     install_jobs(router,state,actor,config)
     from .employee_lifecycle import install
     install(router, state, actor, client, admin_factory, config, employee)
+    from .work_api import install as install_work
+    install_work(router,state,actor,client)
     app.include_router(router,prefix="/api/v1")
     app.include_router(router,prefix="/api/non1",include_in_schema=False)
     return app

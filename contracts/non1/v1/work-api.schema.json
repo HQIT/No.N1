@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:non1:work-api:v1:requests",
+  "$defs": {
+    "Create": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "goal": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Goal",
+          "type": "string"
+        },
+        "department_id": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Department Id",
+          "type": "string"
+        },
+        "work_type": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Work Type",
+          "type": "string"
+        },
+        "sample": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Sample",
+          "type": "string"
+        },
+        "completion": {
+          "default": "result",
+          "enum": [
+            "result",
+            "manual"
+          ],
+          "title": "Completion",
+          "type": "string"
+        },
+        "due_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Due At"
+        }
+      },
+      "required": [
+        "key",
+        "title",
+        "goal",
+        "department_id",
+        "work_type",
+        "sample"
+      ],
+      "title": "Create",
+      "type": "object"
+    },
+    "Version": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_version": {
+          "minimum": 1,
+          "title": "Expected Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "expected_version"
+      ],
+      "title": "Version",
+      "type": "object"
+    },
+    "Bind": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_version": {
+          "minimum": 1,
+          "title": "Expected Version",
+          "type": "integer"
+        },
+        "employee": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Employee",
+          "type": "string"
+        }
+      },
+      "required": [
+        "expected_version",
+        "employee"
+      ],
+      "title": "Bind",
+      "type": "object"
+    },
+    "Decision": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_version": {
+          "minimum": 1,
+          "title": "Expected Version",
+          "type": "integer"
+        },
+        "decision": {
+          "enum": [
+            "accept",
+            "reject"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "expected_version",
+        "decision",
+        "note"
+      ],
+      "title": "Decision",
+      "type": "object"
+    },
+    "Rework": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_version": {
+          "minimum": 1,
+          "title": "Expected Version",
+          "type": "integer"
+        },
+        "key": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "goal": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Goal",
+          "type": "string"
+        }
+      },
+      "required": [
+        "expected_version",
+        "key",
+        "goal"
+      ],
+      "title": "Rework",
+      "type": "object"
+    }
+  }
+}

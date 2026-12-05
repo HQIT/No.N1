@@ -1,6 +1,7 @@
 export const sections = [
   {id:"overview",path:"/",zh:"工作总览",en:"Overview",live:true},
-  {id:"work",path:"/work",zh:"工作与成果",en:"Work & results",live:true},
+  {id:"work",path:"/work",zh:"工作列表",en:"Work list",live:true},
+  {id:"executions",path:"/executions",zh:"执行记录",en:"Execution records",live:true},
   {id:"approvals",path:"/approvals",zh:"审批与复核",en:"Approvals",live:false},
   {id:"employees",path:"/employees",zh:"数字员工",en:"Digital employees",live:true},
   {id:"jobs",path:"/jobs",zh:"岗位",en:"Jobs",live:true},
@@ -23,3 +24,9 @@ export function resolveRoute(path:string,hash="") {
 export function sectionFor(path:string) {return sections.find(x=>x.path===path);}
 
 export const employeePages = new Set(['employees','jobs','templates']);
+
+export const workPages = new Set(['work','executions']);
+export const navigationGroups = [
+  {id:'work',zh:'工作与成果',en:'Work & results',pages:workPages},
+  {id:'employee',zh:'员工管理',en:'Employee management',pages:employeePages},
+];

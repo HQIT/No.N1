@@ -1,0 +1,45 @@
+{
+  "run_id": "5a3a3226-cef2-494b-895a-8791b26ac79a",
+  "state": "succeeded",
+  "governance": "e2ag",
+  "artifacts": [
+    {
+      "id": "73018edb-e21c-4bd1-99c9-5b57036814d4",
+      "digest": "a5f7ff648eff0229670112c67796f7c1172a7dfb7072a60598e2b37dd23f3079",
+      "bytes": 88
+    },
+    {
+      "id": "78a99835-2fe4-4f48-89f7-62561ecb8c00",
+      "digest": "e50636a6356f3947fb570e7ebfcfb44ec5044d66778c5872e78b8186140e1138",
+      "bytes": 318
+    }
+  ],
+  "idempotent_replay": true,
+  "scope": "registered deterministic development profile; no model or customer task",
+  "services": {
+    "dios-non1-runtime-api": 3142888,
+    "dios-non1-worker": 3142889,
+    "non1-development-api": 3142890
+  },
+  "application_database": "logical dump identical before and after cutover",
+  "preserved_history": {
+    "runs": 2,
+    "attempts": 2,
+    "artifacts": 4
+  },
+  "original_test_methods": 140,
+  "application_owned": 75,
+  "dios_joint_owned": 65,
+  "test_body_verification": "all 140 AST hashes match source revision 3e57db0",
+  "changed_point_tests": {
+    "business": 13,
+    "e2ag_joint": 2,
+    "result": "PASS"
+  },
+  "not_run": [
+    "full regression",
+    "native container regression suite"
+  ],
+  "backend_import_scan": "0 app.* imports in No.N+1 applications and scripts",
+  "public_schema_validation": "PASS: fetched pinned public JSON Schema only; checked L1 and referenced definitions"
+}

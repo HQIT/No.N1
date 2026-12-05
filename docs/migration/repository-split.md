@@ -22,16 +22,12 @@ Issue 使用 GitHub transfer，保留评论和项目关联；历史链接重定�
 
 E2AG 继续由 DiOS 在准入、执行、工具调用、结果接受与恢复处实施；No.N1 的人员变更和员工停用调用治理接口，保留撤权结果。审批、页面隐藏和员工状态不会替代执行授权。
 
-`contracts/v1/domain.schema.json` 是锁定版本的公共契约副本，摘要保存在锁文件中。契约升级必须更新锁定修订、运行跨库契约测试，再发布应用。兼容失败保留旧应用和旧契约；数据库与状态目录独立于源码工作区管理。此次拆库保留本地状态目录，不重置员工、任务和成果。
+`contracts/v1/domain.schema.json` 保留锁定上游版本的契约快照，摘要保存在锁文件中；跨系统兼容检查覆盖 DiOS 的 L1 定义及其引用结构。No.N+1 的应用定义复制到 `contracts/non1/v1/application.schema.json` 后独立演进，应用定义变更无需与 DiOS 同步。实际交换的请求、响应和事件仍须对齐结构、字段类型与含义、必填性、标识和状态语义；内部模型差异通过显式适配转换。公开运行契约升级需更新锁定修订、验证受影响调用，再发布应用。兼容失败保留旧应用和旧契约；数据库与状态目录独立于源码工作区管理。此次拆库保留本地状态目录，不重置员工、任务和成果。
 
-## 集成验证
+## 独立运行与现存测试依赖
 
-生产安装不需要 DiOS 源码；集成测试显式要求 `DIOS_SOURCE`，CI 检出锁定修订到 `.deps/dios`，加载独立测试依赖。本地开发夹具 `scripts/run_non1_development.py` 同样要求 `DIOS_SOURCE`，仅用于合成输入的真实容器执行验证。
+No.N+1 使用 `non1-server --config /path/to/non1.json` 或等价的 `scripts/run_non1_development.py --config …` 独立启动，配置中的账号指向外部 DiOS API。启动器和应用生产包不导入 DiOS 后端实现，也不创建 Worker、执行策略或运行库。
 
-```sh
-export DIOS_SOURCE=/path/to/DiOS
-export PYTHONPATH="$DIOS_SOURCE/backend"
-.venv/bin/pip install -r "$DIOS_SOURCE/backend/requirements.txt"
-.venv/bin/python scripts/qualify_workforce_registry.py --output workspace/workforce
-.venv/bin/python scripts/qualify_directory_bridge.py --output workspace/directory
-```
+默认应用 CI 使用独立资格脚本，拒绝导入 DiOS 的 `app.*`。原白盒联合测试已迁至 DiOS 仓库的 `integrations/non1`，由 DiOS 使用已安装的 No.N+1 包验证，No.N+1 不再依赖 DiOS 后端源码或测试夹具。测试归属、原位置及方法摘要保留在覆盖映射中。
+
+当前演示实例已完成三个独立进程的切换，原业务数据和运行历史保留。[启动命令、验证分层与切换约束](../design/independent-development.md) · [#14 产品边界与状态映射](../design/workitem-14-boundary.md)

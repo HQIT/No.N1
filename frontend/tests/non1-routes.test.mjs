@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {resolveRoute,sectionFor,sections,employeePages} from "../src/apps/workforce/routes.ts";
+import {resolveRoute,sectionFor,sections,employeePages,workPages} from "../src/apps/workforce/routes.ts";
 test("canonical paths do not encode roles or the supporting runtime",()=>{
   for(const page of sections){assert.equal(sectionFor(page.path),page);assert.deepEqual(resolveRoute(page.path),{path:page.path,replace:false});}
   assert.equal(new Set(sections.map(x=>x.path)).size,sections.length);
@@ -24,4 +24,10 @@ test("employee secondary pages have independent canonical links",()=>{
   assert.deepEqual(sections.filter(x=>employeePages.has(x.id)).map(x=>x.path),['/employees','/jobs','/job-templates']);
   assert.equal(sectionFor('/job-templates')?.id,'templates');
   assert.deepEqual(resolveRoute('/jobs/'),{path:'/jobs',replace:true});
+});
+
+test("work and execution queries have separate links while legacy work bookmarks remain valid",()=>{
+  assert.deepEqual(sections.filter(x=>workPages.has(x.id)).map(x=>x.path),['/work','/executions']);
+  assert.deepEqual(resolveRoute('/dios/','#workbench/employee/work'),{path:'/work',replace:true});
+  assert.equal(sectionFor('/executions')?.id,'executions');
 });
