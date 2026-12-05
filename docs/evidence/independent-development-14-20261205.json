@@ -1,0 +1,65 @@
+{
+  "scope": "independent development and application qualification entry points",
+  "changed_point_tests": {
+    "command": ".venv/bin/python -m unittest scripts.tests.test_independent_development -v",
+    "tests_run": 3,
+    "result": "PASS",
+    "includes": "real HTTP startup, authorization, initialization, restart persistence; one selected case through each qualifier; reject whitebox selection"
+  },
+  "collection_only": {
+    "workforce-registry": {
+      "collected_cases": 41,
+      "executed": false,
+      "modules": [
+        "test_registry",
+        "test_organization_setup",
+        "test_directory",
+        "test_oidc_login",
+        "test_oidc_renewal"
+      ]
+    },
+    "directory-bridge": {
+      "collected_cases": 21,
+      "executed": false,
+      "modules": [
+        "test_mapping",
+        "test_sync"
+      ]
+    }
+  },
+  "preserved_test_files": {
+    "applications/directory-bridge/tests/test_mapping.py": "01f9c84085fb561e8a11f999f48cd369c0e77d89ded013249a69cebd7d0782b4",
+    "applications/directory-bridge/tests/test_runtime_integration.py": "54d6d039012cf6909e44f94e976beedf2a0b7b71233f81edb0029ec39541d89a",
+    "applications/directory-bridge/tests/test_sync.py": "ddf5c1abedf227ab403dc2651318369c888fa7fc555139d4db6357c3e25d8052",
+    "applications/workforce-registry/tests/principal_admin_fixture.py": "144e45cfef9cd00848b08c325a5da52a319729e00c03c9cb5b069649da7e5bf6",
+    "applications/workforce-registry/tests/test_compensations.py": "840ca348936ec93fb9fd9a5e43d9a1913289a662b5dfdbc09283b3c5f50b8e45",
+    "applications/workforce-registry/tests/test_department_access.py": "6cd55ee0029424ddd818aae6779135d6deae90f13f4a6c38e5c87e1513ca4b1b",
+    "applications/workforce-registry/tests/test_directory.py": "4894adc76e69cc9f8207912bb28923ecaa07f2abee46b5960c36b72322a34117",
+    "applications/workforce-registry/tests/test_employee_lifecycle.py": "ca39bc1b8e16718dc543647d605ca387fc793844b3ef38de04d7fe5274e63eba",
+    "applications/workforce-registry/tests/test_employee_preparation.py": "01d05fb3d5ea68b4a582900357bedc689ec47acdf9d6b28e47bb69195284f6d0",
+    "applications/workforce-registry/tests/test_groups.py": "9628a5470e1ac5853860d4ee15a7bbfb5923291a3af643c0bf0689d9b70544e2",
+    "applications/workforce-registry/tests/test_interventions.py": "28d8e2a83cf73d4b2729647295725c43fc1af2425fc2fee9511a60274711b907",
+    "applications/workforce-registry/tests/test_jobs.py": "022a39d67cce4707103e186fc95113919bf7a2272fed4acae32d6f5ffebc28f6",
+    "applications/workforce-registry/tests/test_management.py": "a29ae2dad5b03d4c47955e5005abe63337a5bbaf5793343b581781d2c9e26a60",
+    "applications/workforce-registry/tests/test_memberships.py": "3cc712ae2b82c53dfa14b653c48755ca9941f4e4250dabaf36840da035c02b2b",
+    "applications/workforce-registry/tests/test_oidc_login.py": "bdd570c184f6e046b545d63dd52a83eac17f42462cb8e0d4fe53123590b31764",
+    "applications/workforce-registry/tests/test_oidc_renewal.py": "982436242281fff6b25a808ab9d2bd440e88bb64a34c85acbb7e23c1f584787d",
+    "applications/workforce-registry/tests/test_organization_lifecycle.py": "d1594851d69146fc7d5dbff0ff5c19acbe24fc15f8d50a1dcd078a7beacbdeab",
+    "applications/workforce-registry/tests/test_organization_setup.py": "9a4d104fff4c20de5bc877aa1a3f123aed08e41dab669517fb1ac59eb77e5224",
+    "applications/workforce-registry/tests/test_registry.py": "2e89a4679ec1e1941cc422b18686ea25916320393fef0fcb8c2dd7fe618ef580",
+    "applications/workforce-registry/tests/test_rework.py": "0ff423b2f4d2af89b507367ad94a4cf7d4f7684964fce51a5c3cbbf03eb51887",
+    "applications/workforce-registry/tests/test_runtime_integration.py": "cec48051d552ee6a7d2c6f5e18ddaf610ef709f0c0ab8c8ebac2ea84250db416",
+    "applications/workforce-registry/tests/test_takeover_joint.py": "defe0e0239fc97863fc1d73a939be777d7fb21eede09917ac17c7ce4531cdc43",
+    "applications/workforce-registry/tests/test_templates.py": "c8a18ff7cc2a009f436472698ee9b40a5b5c637dbe19d7e9e4a40abc6072e0fb",
+    "applications/workforce-registry/tests/test_workitem_joint_native.py": "0ca5982e99028cd5e44f025ce3ecbddd2036cbc0da54d16b67a0df5b4cc04b33",
+    "applications/workforce-registry/tests/test_workitems.py": "020474217fd271a9e95c35ff074c747517475687cfcbcbc7313393698295135d",
+    "applications/workforce-registry/tests/workitem_native_fixture.py": "e1485c8fdbddd704915970a56d75af3bd2e60d2666a867a157888b5ec8f09dbc"
+  },
+  "not_executed": [
+    "full regression",
+    "legacy whitebox joint qualification"
+  ],
+  "runtime": "existing demo process unchanged; new launcher verified with isolated state and a temporary port",
+  "preserved_tests_baseline": "f7ce9b27cd41405710f58009d8a0fcc8e59c919b",
+  "workflow_checks": "PASS: independent dependencies, explicit joint trigger, installed dependencies before tests, all script paths exist"
+}

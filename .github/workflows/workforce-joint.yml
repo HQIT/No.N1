@@ -1,0 +1,32 @@
+name: No.N1 legacy joint qualification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DIOS_SOURCE: ${{ github.workspace }}/.deps/dios
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: HQIT/DiOS
+          ref: b1bea986b1b4b507906b77c3553ae7f561cd2e69
+          path: .deps/dios
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/check_contract_boundaries.py --dios-schema .deps/dios/contracts/v1/domain.schema.json
+      - run: pip install -r .deps/dios/backend/requirements.txt
+      - run: pip install ./.deps/dios/sdk/python "./applications/workforce-registry[web]" ./applications/directory-bridge
+      - run: python -m unittest discover -s scripts/tests -v
+      - run: python scripts/qualify_workforce_registry_joint.py --output workspace/workforce
+      - run: python scripts/qualify_directory_bridge_joint.py --output workspace/directory
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: contract-evidence
+          path: workspace/

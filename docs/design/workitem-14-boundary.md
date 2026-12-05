@@ -26,13 +26,13 @@ WorkItem 是业务工作记录；一个工作项可关联多轮 Run。Run 的执
 | `applications/directory-bridge/src/dios_directory/sync.py` | 遗留权限映射发布调用公共管理 CLI，并要求本地 catalog 路径；#9 的组织目录导入走另一条 SCIM 路径 | 记录为系统互联的遗留限制，后续通过公开管理 API/SDK 替换；归 #2/#13 对接范围，#14 不改写目录业务 |
 | `requirements.txt`、`contracts/dios.lock.json` | SDK 固定到 DiOS Git 修订 | 保留兼容版本固定。安装 SDK 不等于导入 DiOS 后端实现 |
 | `contracts/v1/domain.schema.json` | 继承快照混有 L1、L2、L3 定义；旧 CI 要求整个文件与 DiOS 相同 | 保留上游基线；L2 复制到 `contracts/non1/v1/application.schema.json`，应用消费者使用独立定义；兼容检查比对 L1 及其引用定义 |
-| `scripts/run_non1_development.py` | 同进程创建 No.N+1、DiOS API 和 Worker，直接导入 `app.*` | 从后续标准开发入口移除；采用现有 `non1-server --config …`，连接单独运行的 DiOS |
-| 两个 `qualify_*` 脚本及联合测试夹具 | 通过 `DIOS_SOURCE` 导入 DiOS 后端、测试夹具及内部存储 | 保留既有结果作为历史证据；后续应用测试使用 SDK 边界测试替身，联合验收连接独立 DiOS。迁移前旧测试仍明确作为白盒联合测试执行 |
-| `.github/workflows/workforce-registry.yml` | 联合 CI 检出 DiOS 源码、安装后端依赖 | 当前仍有测试依赖。独立构建与应用测试从联合环境中拆出；验证覆盖逐项映射后替换旧夹具 |
+| `scripts/run_non1_development.py` | 使用 `--config` 调用已安装的 No.N+1 服务，不导入 DiOS 内部模块 | 标准开发入口独立；现有旧进程的排空切换继续按 #14 处理 |
+| 应用资格脚本与 `qualify_*_joint.py` | 默认应用验证独立运行；旧联合入口保留 `DIOS_SOURCE` 和真实内部断言 | 既有测试完整保留，分别报告应用/联合覆盖；后续将业务与内部安全断言分离，系统互联连接独立 DiOS |
+| `.github/workflows/workforce-registry.yml` | 默认 CI 只安装公开 SDK 和应用包，不检出或安装 DiOS 后端 | 旧联合流程移至手动 `workforce-joint.yml`，逐项替换其私有依赖并保留验证覆盖 |
 | `workitems.py` 的 `create`、确认和返工逻辑 | 创建时固定复核主体，成功后统一等待确认 | 既有历史保留；新 API 将业务完成条件与工作身份分离，人工复核按配置启用。企业路由由外部流程决定 |
 | `groups.py`、`interventions.py`、`compensations.py` | 已有父子关联、接管、返工和补偿记录 | 复用记录与幂等机制；#14 呈现关联和历史，审批/接管交互沿 #15 推进 |
 
-当前开发服务仍使用联合启动器。完成独立运行替换前，不能将“仓库分开”计为“工程依赖全部拆清”。切换保留原状态目录和任务身份，活跃任务先排空。
+当前已运行的演示进程仍来自旧联合启动器；新标准入口已经独立。完成独立运行替换前，不能将“仓库分开”计为“工程依赖全部拆清”。切换保留原状态目录和任务身份，活跃任务先排空。
 
 ## 状态与历史映射
 
@@ -60,4 +60,4 @@ WorkItem 是业务工作记录；一个工作项可关联多轮 Run。Run 的执
 
 审批与人工接管页面继续归 #15；外部工作流的具体厂商连接器按实际接入需求安排。#14 不包含流程编辑器、工作流引擎或客户专属流程。
 
-只运行本次变更点检查；未变化的执行治理能力复用既有证据。独立应用验证与 DiOS 联合验收分别记录，测试替身结果不计为 E2AG 实际执行验证。交付进度统一维护于 [#14](https://github.com/HQIT/No.N1/issues/14)。
+只运行本次变更点检查；未变化的执行治理能力复用既有证据。独立应用验证与 DiOS 联合验收分别记录，测试替身结果不计为 E2AG 实际执行验证。独立启动和测试命令见[开发与验证说明](independent-development.md)。交付进度统一维护于 [#14](https://github.com/HQIT/No.N1/issues/14)。
