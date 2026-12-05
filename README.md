@@ -18,6 +18,20 @@ flowchart LR
  E --> G[DiOS / E2AG 受控执行]
 ```
 
+## 接入企业已有人员目录
+
+在“组织与成员 → 目录互联”读取标准 SCIM 用户和组，预览新增、变更、停用及冲突，确认后同步到当前企业。部门与兼任关系通过显式映射维护，来源字段只读，历史记录可追溯。缺页、来源变化或本地冲突会阻止应用，失败可重试。
+
+```mermaid
+flowchart LR
+ S[企业 SCIM 目录] --> P[同步预览与冲突检查]
+ P --> C[管理员确认]
+ C --> O[部门 · 真人成员 · 兼任关系]
+ O --> H[来源与同步历史]
+```
+
+统一 IdP 负责账号登录，No.N+1 负责组织和应用权限，DiOS / E2AG 负责执行授权。没有外部目录时继续使用本地组织管理。[配置、字段映射与恢复契约](docs/design/enterprise-directory-integration.md#scim-目录预览与确认同步9) · [变更点验证](docs/qualification/scim-directory-9.md)
+
 ## 一项工作如何落地
 
 ```mermaid

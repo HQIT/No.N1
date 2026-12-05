@@ -22,7 +22,7 @@ def main():
     assert not Path(installed.__file__).resolve().is_relative_to(ROOT/'applications'), 'Install the wheel first'
     sys.path[:0]=[str(ROOT/'applications/workforce-registry/tests'),str(DIOS/'backend'),
                   str(DIOS/'backend/tests'),str(DIOS/'sdk/python/tests')]
-    names=['test_oidc_login.OIDCLoginTests','test_templates.TemplateTests','test_jobs.JobCatalogTests','test_employee_lifecycle.EmployeeLifecycleTests','test_employee_preparation.EmployeePreparationTests','test_memberships.MembershipTests','test_organization_setup.OrganizationSetupTests','test_organization_lifecycle.OrganizationLifecycleTests','test_department_access.DepartmentAccessTests','test_management.ManagementTests','test_registry','test_runtime_integration','test_workitems','test_rework','test_groups','test_interventions','test_compensations','test_takeover_joint']
+    names=['test_directory.DirectoryTests','test_oidc_login.OIDCLoginTests','test_templates.TemplateTests','test_jobs.JobCatalogTests','test_employee_lifecycle.EmployeeLifecycleTests','test_employee_preparation.EmployeePreparationTests','test_memberships.MembershipTests','test_organization_setup.OrganizationSetupTests','test_organization_lifecycle.OrganizationLifecycleTests','test_department_access.DepartmentAccessTests','test_management.ManagementTests','test_registry','test_runtime_integration','test_workitems','test_rework','test_groups','test_interventions','test_compensations','test_takeover_joint']
     if args.native_image:
         os.environ['DIOS_WORKITEM_TEST_IMAGE']=args.native_image
         names.append('test_workitem_joint_native')
@@ -40,7 +40,7 @@ def main():
     start=time.time()
     with (output/'tests.log').open('w') as stream:
         result=unittest.TextTestRunner(stream=stream,verbosity=2,resultclass=Result).run(suite)
-    sources=['applications/workforce-registry/src/dios_workforce/oidc.py','applications/workforce-registry/tests/test_oidc_login.py','applications/workforce-registry/src/dios_workforce/templates.py','applications/workforce-registry/tests/test_templates.py','applications/workforce-registry/tests/principal_admin_fixture.py','applications/workforce-registry/src/dios_workforce/jobs.py','applications/workforce-registry/tests/test_jobs.py','applications/workforce-registry/src/dios_workforce/employee_lifecycle.py','applications/workforce-registry/tests/test_employee_lifecycle.py','applications/workforce-registry/tests/test_employee_preparation.py',
+    sources=['applications/workforce-registry/src/dios_workforce/directory.py','applications/workforce-registry/tests/test_directory.py','applications/directory-bridge/src/dios_directory/directory.py','applications/workforce-registry/src/dios_workforce/oidc.py','applications/workforce-registry/tests/test_oidc_login.py','applications/workforce-registry/src/dios_workforce/templates.py','applications/workforce-registry/tests/test_templates.py','applications/workforce-registry/tests/principal_admin_fixture.py','applications/workforce-registry/src/dios_workforce/jobs.py','applications/workforce-registry/tests/test_jobs.py','applications/workforce-registry/src/dios_workforce/employee_lifecycle.py','applications/workforce-registry/tests/test_employee_lifecycle.py','applications/workforce-registry/tests/test_employee_preparation.py',
              'applications/workforce-registry/tests/test_memberships.py',
              'applications/workforce-registry/tests/test_organization_setup.py',
              'applications/workforce-registry/tests/test_organization_lifecycle.py',

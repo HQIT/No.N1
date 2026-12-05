@@ -24,6 +24,10 @@ Web 登录支持标准 OIDC，账号复用统一 hqit-IdP-OIDC 或企业兼容�
 
 `PUT /api/v1/organization` 接收 `{ "name": "企业名称", "expected_version": 0 }`；修改时传当前版本。未初始化前业务管理操作返回 `ORGANIZATION_SETUP_REQUIRED`。初始化不会授予 DiOS 执行权限。[完整安装边界与契约](../../docs/design/enterprise-initialization.md)
 
+## 标准目录互联
+
+管理包 0.7.9 依赖本仓库 directory-bridge 0.3；使用根目录 requirements.txt 一起安装。组织管理员在“组织与成员 → 目录互联”预览并确认导入。部署配置 `directory_sources` 提供 SCIM 端点、私有只读凭据和显式部门组映射；来源维护的记录只读。配置、API、重试与 IdP/DiOS 边界见[标准目录互联](../../docs/design/enterprise-directory-integration.md#scim-目录预览与确认同步9)。
+
 ## 部门兼任与员工建档
 
 成员 API 支持主部门和多条 `memberships` 任职关系，源/目标部门与共享引用统一检查。尚缺执行配置时可通过 `POST /api/v1/employee-drafts` 创建待配置档案；该状态没有执行权限。[接口与权限细则](../../docs/design/member-affiliations.md)

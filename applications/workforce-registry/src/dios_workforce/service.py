@@ -77,6 +77,9 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
     check(len({x['id'] for x in operators}) == len(operators), 'DUPLICATE_OPERATOR')
     for operator in operators:
         Access(operator)
+        binding=operator.get('directory_binding')
+        check(binding is None or (isinstance(binding,dict) and set(binding)=={'source','resource_id'}
+              and all(isinstance(v,str) and v for v in binding.values())), 'INVALID_DIRECTORY_BINDING')
         check(operator.get('token_file') or (config.get('oidc') and operator.get('oidc_subject')), 'OPERATOR_AUTH_REQUIRED')
         if operator.get('token_file'):
             check(len(load(operator['token_file'],private=True).strip())>=32,'OPERATOR_TOKEN_TOO_SHORT')
@@ -110,20 +113,44 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
         response.headers['X-Content-Type-Options']='nosniff'
         return response
 
+    async def directory_actor(operator):
+        binding=operator.get('directory_binding')
+        if binding:
+            async with lock:
+                r=Registry(config['state_dir'])
+                try:
+                    Organization(r)
+                    row=r.db.execute("SELECT m.active,m.deleted_at FROM non1_directory_ownership d JOIN non1_members m ON m.id=d.local_id WHERE d.source=? AND d.kind='users' AND d.resource_id=?",
+                                     (binding['source'],binding['resource_id'])).fetchone()
+                    if row is None or not row['active'] or row['deleted_at']:raise HTTPException(401,'ACCOUNT_NOT_AUTHORIZED')
+                finally:r.close()
+        return operator['id']
+
     async def actor(request:Request):
         auth=request.headers.get('authorization','')
         if not auth and oidc:
             operator, _ = await oidc.authenticate(request)
             if request.method!='GET' and operator['role']!='admin':raise HTTPException(403,'ADMIN_REQUIRED')
-            return operator['id']
+            return await directory_actor(operator)
         supplied=auth[7:] if auth.startswith('Bearer ') else ''
         for operator in operators:
             if not operator.get('token_file') or not operator.get('enabled', True):continue
             expected=load(operator['token_file'],private=True).decode().strip()
             if supplied and hmac.compare_digest(hashlib.sha256(supplied.encode()).digest(),hashlib.sha256(expected.encode()).digest()):
                 if request.method!='GET' and operator['role']!='admin':raise HTTPException(403,'ADMIN_REQUIRED')
-                return operator['id']
+                return await directory_actor(operator)
         raise HTTPException(401,'AUTHENTICATION_REQUIRED')
+
+    from dios_directory.mapping import MappingError
+    from dios_directory.scim import SyncError
+    from .directory import Directory, read_source, source_config
+
+    @app.exception_handler(MappingError)
+    async def directory_error(request, exc):
+        retry = getattr(exc, 'retry_after', 0)
+        status = 503 if isinstance(exc, SyncError) and str(exc) in ('SCIM_UNAVAILABLE', 'SCIM_RATE_LIMITED') else 409
+        return JSONResponse({'error':str(exc), 'retry_after':retry}, status_code=status,
+                            headers={'Retry-After':str(int(retry))} if retry else {})
 
     @app.exception_handler(AccessDenied)
     async def denied(request,exc):return JSONResponse({'error':str(exc)},status_code=403)
@@ -161,6 +188,10 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
             departments=[x for x in all_departments if not x['deleted_at']]
             all_members=[access.member_view(o,x) for x in o.rows('members') if access.visible_member(x)]
             members=[x for x in all_members if not x['deleted_at']]
+            ownership={r['local_id']:r['source'] for r in o.db.execute('SELECT * FROM non1_directory_ownership')}
+            for row in departments+members:
+                row['directory_source']=ownership.get(row['id'])
+                if row['id'] in ownership:row['can_edit']=False
             visible_departments={x['id'] for x in departments};visible_members={x['id'] for x in members}
             for department in departments:
                 if department['parent_id'] not in visible_departments:department['parent_id']=None
@@ -177,6 +208,40 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
                 jobs=Jobs(o).all(),templates=Jobs(o).templates(config['templates']),
                 accounts=[k for k in access.available_accounts(config['accounts']) if k not in used],
                 work=o.work(employee_ids),work_total=o.work_count(employee_ids))
+
+    @router.get('/directory/sources')
+    async def directory_sources(who=Depends(actor)):
+        async with state(who) as (_,o,access):
+            access.require_hierarchy()
+            d=Directory(o)
+            return [dict(id=k,name=v.get('name',k),history=d.history(k)) for k,v in config.get('directory_sources',{}).items()]
+
+    @router.post('/directory/{source}/preview')
+    async def directory_preview(source:str,who=Depends(actor)):
+        async with state(who) as (_,o,access):access.require_hierarchy()
+        cfg=source_config(config,source)
+        snapshot=await read_source(config,source)
+        async with state(who) as (_,o,access):
+            access.require_hierarchy()
+            return Directory(o).preview(source,cfg,snapshot,who)
+
+    @router.get('/directory/plans/{id}')
+    async def directory_plan(id:str,who=Depends(actor)):
+        async with state(who) as (_,o,access):
+            access.require_hierarchy()
+            return Directory(o).get(id)
+
+    @router.post('/directory/plans/{id}/apply')
+    async def directory_apply(id:str,who=Depends(actor)):
+        async with state(who) as (_,o,access):
+            access.require_hierarchy()
+            plan=Directory(o).get(id)
+            if plan['status']=='applied':return plan
+        cfg=source_config(config,plan['source'])
+        snapshot=await read_source(config,plan['source'])
+        async with state(who) as (_,o,access):
+            access.require_hierarchy()
+            return Directory(o).apply(id,cfg,snapshot,who)
 
     @router.put('/organization')
     async def organization_settings(value:OrganizationSettings,who=Depends(actor)):
