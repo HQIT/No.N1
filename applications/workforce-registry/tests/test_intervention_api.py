@@ -97,6 +97,17 @@ class InterventionApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.runtime.runs),1)
         await self.req('POST',url+'/approvals/call-1/decision',dict(body,decision='denied'),status=409)
 
+    async def test_consumed_approval_replay_does_not_reapprove_or_dispatch(self):
+        row,body=await self.pending();url='/work-items/'+row['id']+'/approvals/call-1/decision'
+        await self.req('POST',url,body)
+        self.runtime.item.update(approval_state='consumed',state='succeeded',version=4)
+        replay=await self.req('POST',url,body)
+        self.assertTrue(replay['decision_replayed']);self.assertEqual(self.approver.calls,1)
+        self.assertEqual(replay['approvals'][0]['approval_state'],'consumed')
+        await self.req('POST',url,dict(body,decision='denied'),status=409)
+        await self.req('POST',url,dict(body,reason='different'),status=409)
+        self.assertEqual(self.approver.calls,1)
+
     async def test_approval_independent_identity_scope_and_binding(self):
         row,body=await self.pending();url='/work-items/'+row['id']+'/approvals/call-1/decision'
         await self.req('POST',url,body,who='reader',status=403)

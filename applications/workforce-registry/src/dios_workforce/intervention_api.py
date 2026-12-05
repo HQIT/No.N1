@@ -105,7 +105,9 @@ def install(router,state,actor,client,config,approval_factory):
                 check(isinstance(item,dict) and item.get('run_id')==row['run_id'] and item.get('id')==invocation_id,'APPROVAL_RUN_MISMATCH')
                 check(all(item.get(k)==v for k,v in binding.items()),'APPROVAL_BINDING_CHANGED')
             current=await approver.tool(row['run_id'],invocation_id);matching(current)
-            replay=(current.get('approval_state')==value.decision and current.get('approver')==identity['subject']
+            def same_decision(item):
+                return item.get('approval_state') in ({'approved','consumed'} if value.decision=='approved' else {'denied'})
+            replay=(same_decision(current) and current.get('approver')==identity['subject']
                     and current.get('approval_reason')==value.reason and current.get('version',0)>=value.invocation_version+1)
             if not replay:
                 check(current.get('version')==value.invocation_version,'APPROVAL_VERSION_CONFLICT')
@@ -114,7 +116,7 @@ def install(router,state,actor,client,config,approval_factory):
                 try:
                     response=await approver.decide(row['run_id'],invocation_id,value.invocation_version,value.decision,value.reason)
                     matching(response)
-                    check(response.get('approval_state')==value.decision and response.get('approver')==identity['subject'],'APPROVAL_RECEIPT_MISMATCH')
+                    check(same_decision(response) and response.get('approver')==identity['subject'],'APPROVAL_RECEIPT_MISMATCH')
                 except Exception:
                     b.audit(id,who,'approval-unconfirmed',dict(invocation_id=invocation_id));raise
             await Interventions(b.work).sync_approvals(id,c,expected_version=row['version'],invocation_id=invocation_id)

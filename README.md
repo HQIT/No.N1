@@ -36,6 +36,8 @@ flowchart LR
 
 在“工作与成果 → 工作列表”创建目标，分派数字员工，跟踪执行并下载成果。完成条件可选成果校验通过后完成或客户应用中的人工确认；退回返工和失败重试保留原工作 ID、历轮 Run 与成果。右侧抽屉查看完整历史，列表按部门、员工、状态和标题筛选。
 
+人工介入由客户应用提供业务入口，No.N+1 提供接管、等待、回复与归还 API，关联工作和历轮成果；DiOS/E2AG 校验取消、恢复准入和工具审批。未确认旧执行终止时持续等待，人工回复后显式启动新一轮。 独立人工身份批准后执行一次，拒绝和撤权均阻止工具执行，重复回复保留同一结果。[查看联验](docs/evidence/human-approval-api-20261205.json)。
+
 ```mermaid
 flowchart LR
  W[创建工作] --> A[分派数字员工]
@@ -145,5 +147,3 @@ npm run build
 默认应用 CI 使用独立测试入口，不加载 DiOS 后端。公开 SDK 固定 [DiOS 契约版本](contracts/dios.lock.json)，No.N+1 应用定义独立维护。真实执行与 E2AG 联合测试由 DiOS 仓库维护，双方接口继续按版本化契约验证。140 个原测试方法按职责分别保留，No.N+1 的应用、开发和测试代码已清除 DiOS 后端导入。当前实例以独立 API 与 Worker 运行，业务数据和原历史保留。[迁移与联验](docs/design/independent-development.md)。岗位、模板和员工边界的 33 项后端回归、16 项前端测试、构建、Lint 与浏览器路径通过，[验证证据](docs/evidence/job-catalog-20261204.json)。既有原生五进程/E2AG 和目录桥接证据沿用；真实业务、SSO、外部目录及主体管理 API/SDK 替换分别在原任务中验收。
 
 [组织与身份 #2](https://github.com/HQIT/No.N1/issues/2) · [数字员工 #3](https://github.com/HQIT/No.N1/issues/3) · [WorkItem #4](https://github.com/HQIT/No.N1/issues/4) · [运营 #5](https://github.com/HQIT/No.N1/issues/5)
-
-人工介入由客户应用提供业务入口，No.N+1 提供接管、等待、回复与归还 API，关联工作和历轮成果；DiOS/E2AG 校验取消、恢复准入和工具审批。未确认旧执行终止时持续等待，人工回复后显式启动新一轮。
