@@ -136,6 +136,6 @@ npm run build
 
 [GitHub Issues](https://github.com/HQIT/No.N1/issues/1) 统一管理 WBS、执行顺序、依赖与验收。当前管理交互及删除恢复见 [#7](https://github.com/HQIT/No.N1/issues/7)，登录见 [#8](https://github.com/HQIT/No.N1/issues/8)，标准目录互联见 [#9](https://github.com/HQIT/No.N1/issues/9)。[抽屉与删除契约](docs/design/management-interactions.md)。
 
-默认应用 CI 使用独立测试入口，不加载 DiOS 后端。公开 SDK 固定 [DiOS 契约版本](contracts/dios.lock.json)，No.N+1 应用定义独立维护。显式联合工作流继续对比 L1 运行契约及其引用结构，保留原员工生命周期、WorkItem、E2AG 撤权和目录同步测试；其剩余内部依赖由 #14 逐项替换。岗位、模板和员工边界的 33 项后端回归、16 项前端测试、构建、Lint 与浏览器路径通过，[验证证据](docs/evidence/job-catalog-20261204.json)。既有原生五进程/E2AG 和目录桥接证据沿用；真实业务、SSO、外部目录及主体管理 API/SDK 替换分别在原任务中验收。
+默认应用 CI 使用独立测试入口，不加载 DiOS 后端。公开 SDK 固定 [DiOS 契约版本](contracts/dios.lock.json)，No.N+1 应用定义独立维护。真实执行与 E2AG 联合测试由 DiOS 仓库维护，双方接口继续按版本化契约验证。140 个原测试方法按职责分别保留，No.N+1 的应用、开发和测试代码已清除 DiOS 后端导入。当前实例以独立 API 与 Worker 运行，业务数据和原历史保留。[迁移与联验](docs/design/independent-development.md)。岗位、模板和员工边界的 33 项后端回归、16 项前端测试、构建、Lint 与浏览器路径通过，[验证证据](docs/evidence/job-catalog-20261204.json)。既有原生五进程/E2AG 和目录桥接证据沿用；真实业务、SSO、外部目录及主体管理 API/SDK 替换分别在原任务中验收。
 
 [组织与身份 #2](https://github.com/HQIT/No.N1/issues/2) · [数字员工 #3](https://github.com/HQIT/No.N1/issues/3) · [WorkItem #4](https://github.com/HQIT/No.N1/issues/4) · [运营 #5](https://github.com/HQIT/No.N1/issues/5)

@@ -28,6 +28,6 @@ E2AG 继续由 DiOS 在准入、执行、工具调用、结果接受与恢复处
 
 No.N+1 使用 `non1-server --config /path/to/non1.json` 或等价的 `scripts/run_non1_development.py --config …` 独立启动，配置中的账号指向外部 DiOS API。启动器和应用生产包不导入 DiOS 后端实现，也不创建 Worker、执行策略或运行库。
 
-默认应用 CI 使用独立资格脚本，拒绝导入 DiOS 的 `app.*`。旧白盒联合测试完整保留为显式入口 `qualify_workforce_registry_joint.py` / `qualify_directory_bridge_joint.py`，仍有尚待迁移的内部依赖；应用测试与联合测试分别记录覆盖。现有演示进程的排空切换和白盒迁移继续归 #14。
+默认应用 CI 使用独立资格脚本，拒绝导入 DiOS 的 `app.*`。原白盒联合测试已迁至 DiOS 仓库的 `integrations/non1`，由 DiOS 使用已安装的 No.N+1 包验证，No.N+1 不再依赖 DiOS 后端源码或测试夹具。测试归属、原位置及方法摘要保留在覆盖映射中。
 
-[启动命令、测试分层与切换约束](../design/independent-development.md) · [#14 产品边界与状态映射](../design/workitem-14-boundary.md)
+当前演示实例已完成三个独立进程的切换，原业务数据和运行历史保留。[启动命令、验证分层与切换约束](../design/independent-development.md) · [#14 产品边界与状态映射](../design/workitem-14-boundary.md)

@@ -17,7 +17,11 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements.txt
       - run: python -m unittest discover -s scripts/tests -v
-      - run: python scripts/check_contract_boundaries.py
+      - name: Check pinned public runtime schema
+        run: |
+          contract_revision=$(python -c 'import json,re; v=json.load(open("contracts/dios.lock.json"))["revision"]; assert re.fullmatch("[0-9a-f]{40}",v); print(v)')
+          curl --fail --silent --show-error --retry 2 --connect-timeout 10 --max-time 60 "https://raw.githubusercontent.com/HQIT/DiOS/$contract_revision/contracts/v1/domain.schema.json" -o "$RUNNER_TEMP/dios-runtime.schema.json"
+          python scripts/check_contract_boundaries.py --dios-schema "$RUNNER_TEMP/dios-runtime.schema.json"
       - run: python scripts/qualify_workforce_registry.py --output workspace/workforce
       - run: python scripts/qualify_directory_bridge.py --output workspace/directory
       - uses: actions/upload-artifact@v4
