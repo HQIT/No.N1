@@ -1,0 +1,76 @@
+{
+  "result": "PASS",
+  "suite": "independent-application",
+  "application": "dios-workforce-registry==0.7.10",
+  "tests_run": 9,
+  "skipped": 0,
+  "selected_tests": [
+    "test_intervention_api",
+    "test_interventions"
+  ],
+  "cases": [
+    {
+      "test": "test_intervention_api.InterventionApiTests.test_approval_independent_identity_scope_and_binding",
+      "state": "passed"
+    },
+    {
+      "test": "test_intervention_api.InterventionApiTests.test_approval_reply_loss_recovers_by_query_without_duplicate_decision",
+      "state": "passed"
+    },
+    {
+      "test": "test_intervention_api.InterventionApiTests.test_customer_takeover_lost_response_restart_reply_and_explicit_resume",
+      "state": "passed"
+    },
+    {
+      "test": "test_intervention_api.InterventionApiTests.test_http_adapter_separates_credentials_and_escapes_resource_ids",
+      "state": "passed"
+    },
+    {
+      "test": "test_intervention_api.InterventionApiTests.test_local_history_and_approval_refresh_keep_freshness",
+      "state": "passed"
+    },
+    {
+      "test": "test_intervention_api.InterventionApiTests.test_runtime_denial_is_not_converted_to_application_approval",
+      "state": "passed"
+    },
+    {
+      "test": "test_intervention_api.InterventionApiTests.test_scope_reader_and_stale_work_rejected",
+      "state": "passed"
+    },
+    {
+      "test": "test_interventions.InterventionTests.test_approval_sync_failure_partial_and_stale_data_preserve_history",
+      "state": "passed"
+    },
+    {
+      "test": "test_interventions.InterventionTests.test_lost_cancel_response_restart_and_handback_fence",
+      "state": "passed"
+    }
+  ],
+  "duration_seconds": 3.544,
+  "installed_module_sha256": "5f003f40021e7c1878adb3e250cadaedf311abf17d249307c6bb26ef38517447",
+  "source_hashes": {
+    "scripts/qualify_application.py": "4669310513dab1af73e413e952337e50b08311ae160c44338999669f568c04f7",
+    "applications/workforce-registry/tests/test_registry.py": "2e89a4679ec1e1941cc422b18686ea25916320393fef0fcb8c2dd7fe618ef580",
+    "applications/workforce-registry/tests/test_organization_setup.py": "9a4d104fff4c20de5bc877aa1a3f123aed08e41dab669517fb1ac59eb77e5224",
+    "applications/workforce-registry/tests/test_directory.py": "4894adc76e69cc9f8207912bb28923ecaa07f2abee46b5960c36b72322a34117",
+    "applications/workforce-registry/tests/test_oidc_login.py": "bdd570c184f6e046b545d63dd52a83eac17f42462cb8e0d4fe53123590b31764",
+    "applications/workforce-registry/tests/test_oidc_renewal.py": "982436242281fff6b25a808ab9d2bd440e88bb64a34c85acbb7e23c1f584787d",
+    "applications/workforce-registry/tests/test_workitems.py": "e89fb0603110d4a978ec5ecf024fb2fb31e45d0e2fc4198ea1092fa7bcae5157",
+    "applications/workforce-registry/tests/test_rework.py": "611ca1bf66ed76b5c32ac0c7cb2a3454176717f81ebb29026d95ac6fb6a412a8",
+    "applications/workforce-registry/tests/test_groups.py": "a8da2e8b3dff0862cadd8393249f518535ee5970c70efe08459671d17ba35f24",
+    "applications/workforce-registry/tests/test_interventions.py": "b0a87ffb86f1682fd6bceb8df781298b4e2d3cc1fd82f5a3066114d44105fa14",
+    "applications/workforce-registry/tests/test_compensations.py": "edff0c65fc56946b14352da7b2e5246d3c21b5acc0e4f4ad87f07885d11dc924",
+    "applications/workforce-registry/tests/test_work_api.py": "125d1accb654d604a13b71628388487f34a16a4e4a84fd2f5da2b58a31e170f6",
+    "applications/workforce-registry/tests/test_intervention_api.py": "28095f61791b330d902bd2a8f6b3369818a2a90b65355d392995c5d3e1cb28d1"
+  },
+  "conditions": {
+    "storage": "isolated application state",
+    "dependencies": "installed packages and public SDK; backend imports rejected",
+    "external_services": "contract test doubles and local synthetic services"
+  },
+  "not_qualified": [
+    "DiOS Worker/E2AG execution enforcement",
+    "live enterprise directory/IdP",
+    "DiOS-owned joint cases; HQIT/DiOS scripts/qualify_non1_joint.py"
+  ]
+}

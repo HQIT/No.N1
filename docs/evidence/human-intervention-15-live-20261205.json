@@ -1,0 +1,16 @@
+{
+  "result": "PASS",
+  "work_id": "work-8a10c828be5ffb10115b0340e9fba304",
+  "runs": [
+    "7b44b1ec-e817-4c70-b52f-a700dc4a2c39",
+    "9518c2a1-1a92-48dd-abf0-48ee705aa743"
+  ],
+  "old_round_state": "human_owned",
+  "takeover": "handed_back",
+  "state": "confirmed",
+  "artifacts": 2,
+  "integration": "customer HTTP example -> independent No.N+1 -> public DiOS SDK -> Worker/E2AG",
+  "model": "deterministic synthetic program",
+  "customer_state": "isolated test organization",
+  "tool_approval": "public HTTP adapter contract tests; live human approval credential not configured"
+}
