@@ -4,7 +4,7 @@
 
 从组织和岗位出发，创建数字员工，验证能力，交付工作，复核可追溯成果。No.N+1 面向企业协作，使用 [DiOS](https://github.com/HQIT/DiOS) 提供的执行、授权、恢复与证据能力。
 
-[岗位、模板与员工](docs/design/jobs-templates-employees.md) · [员工生命周期与批量创建](docs/design/employee-lifecycle.md) · [企业初始化](docs/design/enterprise-initialization.md) · [组织与员工](docs/design/non1-management-36-37.md) · [部门权限](docs/design/department-access.md) · [标准互联与集成](docs/design/enterprise-directory-integration.md) · [部署](applications/workforce-registry/README.md) · [WBS 与开发计划](https://github.com/HQIT/No.N1/issues/1)
+[工作与成果 API](docs/design/work-api-14.md) · [岗位、模板与员工](docs/design/jobs-templates-employees.md) · [员工生命周期与批量创建](docs/design/employee-lifecycle.md) · [企业初始化](docs/design/enterprise-initialization.md) · [组织与员工](docs/design/non1-management-36-37.md) · [部门权限](docs/design/department-access.md) · [标准互联与集成](docs/design/enterprise-directory-integration.md) · [部署](applications/workforce-registry/README.md) · [WBS 与开发计划](https://github.com/HQIT/No.N1/issues/1)
 
 ## 从企业开始
 
@@ -34,15 +34,21 @@ flowchart LR
 
 ## 一项工作如何落地
 
+在“工作与成果”创建目标，分派数字员工，跟踪执行并下载成果。完成条件可选成果校验通过后完成或人工确认；退回返工和失败重试保留原工作 ID、历轮 Run 与成果。右侧抽屉查看完整历史，列表按部门、员工、状态和标题筛选。
+
 ```mermaid
 flowchart LR
- O[组织与岗位模板] --> E[创建数字员工]
- E --> T[试运行与成果核验]
- T --> P[启用员工]
- P --> W[发起工作]
- W --> R[成果复核 / 退回返工]
- R --> H[历史与证据]
+ W[创建工作] --> A[分派数字员工]
+ A --> R[DiOS 受控执行]
+ R --> V[成果校验]
+ V --> C[满足完成条件]
+ V --> H[人工确认]
+ H --> C
+ H -->|退回| N[新轮次 · 保留旧成果]
+ N --> R
 ```
+
+迪特西等客户应用通过工作 API 接入，在上层定义业务表单与流程。No.N+1 管理工作记录和员工，DiOS 管理执行和 E2AG；统一 IdP 负责登录。[接口、状态及历史规则](docs/design/work-api-14.md)。
 
 组织管理提供部门导航、上下级调整、负责人配置、人员搜索与调动。创建与编辑统一在右侧抽屉完成，表单独立滚动、保存操作固定在底部。部门和成员可删除到回收站并恢复，关联引用由服务端保护。组织管理员管理全局，部门管理员在获准范围管理成员和数字员工，只读账号查看同范围历史与成果。数字员工使用独立身份和岗位模板，经过真实试运行再启用；工作、运行和成果保持关联，停用沿 E2AG 链路撤销执行权限。
 

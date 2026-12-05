@@ -29,20 +29,20 @@ WorkItem 是业务工作记录；一个工作项可关联多轮 Run。Run 的执
 | `scripts/run_non1_development.py` | 使用 `--config` 启动独立应用；当前服务已拆为 No.N+1 API、DiOS API、DiOS Worker | 保留独立进程、配置与数据库边界 |
 | 应用测试与 DiOS 联合测试 | 业务测试留在 No.N+1，内部执行/E2AG 断言迁至 DiOS；140 个方法的内容与归属映射完整 | 双方独立维护测试，互联通过公开 API/SDK，内部安全验证在 DiOS 完成 |
 | `.github/workflows/workforce-registry.yml` | 默认 CI 只安装公开 SDK 和应用包，不检出或安装 DiOS 后端 | DiOS 仓库单独维护联合工作流，分别报告覆盖 |
-| `workitems.py` 的 `create`、确认和返工逻辑 | 创建时固定复核主体，成功后统一等待确认 | 既有历史保留；新 API 将业务完成条件与工作身份分离，人工复核按配置启用。企业路由由外部流程决定 |
+| `workitems.py` 的 `create`、确认和返工逻辑 | 原 CLI 固定复核主体；新 API 按应用权限与完成条件处理 | 历史只读呈现；新工作支持成果校验自动完成及人工确认，企业路由由外部流程决定 |
 | `groups.py`、`interventions.py`、`compensations.py` | 已有父子关联、接管、返工和补偿记录 | 复用记录与幂等机制；#14 呈现关联和历史，审批/接管交互沿 #15 推进 |
 
 当前实例已切换到独立进程，原业务数据和运行历史保留；[独立开发与验证说明](independent-development.md)。
 
 ## 状态与历史映射
 
-旧原型与后端的名称尚未统一；新增业务契约是继承定义的独立副本，尚不是已发布的 WorkItem REST API。
+工作 API 保留存储原值，通过 status 字段映射为页面状态。接口已接入真实页面，详见[工作 API 契约](work-api-14.md)；继承的概念 schema 与新 HTTP 请求 schema 分开维护。
 
 | 现有后端状态 | 旧原型状态 | 页面应表达的事实 |
 | --- | --- | --- |
 | `created` | `draft` | 工作已创建 |
 | `bound` | `assigned` | 已分派员工，尚未派发执行 |
-| `dispatching` | `in_progress` | 派发中或回执待对账 |
+| `dispatching` | `dispatching` | 派发中或回执待对账 |
 | `running` | `in_progress` | 执行中，保留关联 Run 的实际状态 |
 | `awaiting_confirmation` | `awaiting_review` | 成果已就绪，按配置等待业务确认 |
 | `needs_revision` | `changes_requested` | 已退回，保留此前轮次和成果 |

@@ -1,0 +1,39 @@
+{
+  "result": "PASS",
+  "work_id": "work-d6304f0bc3a34505a1eca92ca911a1f8",
+  "runs": [
+    "0f794471-b37b-4200-9a74-1c5167d2ef6f",
+    "b412f751-549f-4159-b215-91b24024d164"
+  ],
+  "artifacts": [
+    2,
+    2
+  ],
+  "state": "completed",
+  "execution": "DiOS independent Worker, public SDK, E2AG, deterministic synthetic process",
+  "customer_state": "untouched",
+  "browser": {
+    "tool": "CUA in-app browser",
+    "url": "http://localhost:13613/work",
+    "checks": [
+      "two-round history drawer",
+      "verified artifact download",
+      "create work",
+      "assign employee",
+      "dispatch actual Worker",
+      "result completion",
+      "search and count agree",
+      "no console error or warning",
+      "desktop screenshot inspected"
+    ],
+    "ui_work_id": "work-9540915064a433a9b482cc565e50c593",
+    "ui_run_id": "1c8edaa3-4ffb-468b-8201-cbfdeaa20fe6"
+  },
+  "changed_point_tests": {
+    "api": 8,
+    "existing_workitems": 3,
+    "existing_rework": 3,
+    "frontend": "TypeScript/Vite build and changed-file ESLint passed",
+    "full_regression": false
+  }
+}
