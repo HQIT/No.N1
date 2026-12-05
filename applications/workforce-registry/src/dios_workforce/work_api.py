@@ -12,7 +12,7 @@ from .workitems import WorkItems
 STATUS = {'created':'draft', 'bound':'assigned', 'dispatching':'dispatching',
           'running':'in_progress', 'awaiting_confirmation':'awaiting_review',
           'needs_revision':'changes_requested', 'confirmed':'completed',
-          'execution_failed':'execution_failed'}
+          'execution_failed':'execution_failed', 'takeover_pending':'takeover_pending', 'human_owned':'awaiting_human'}
 
 class Strict(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True, str_strip_whitespace=True)

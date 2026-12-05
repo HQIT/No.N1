@@ -14,6 +14,7 @@ from .cli import Client, Admin, load
 from .registry import Registry, RegistryError, check, encoded, principal, validate
 from .organization import Organization
 from .access import Access, AccessDenied
+from .runtime_approval import ApprovalClient
 
 class Strict(BaseModel):
     model_config=ConfigDict(extra='forbid', strict=True, str_strip_whitespace=True)
@@ -67,7 +68,7 @@ class Run(Strict):
     key: str=Field(min_length=1,max_length=120,pattern=r'^[a-zA-Z0-9._-]+$')
 
 
-def create_app(config, *, client_factory=Client, admin_factory=Admin):
+def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_factory=ApprovalClient):
     from .jobs import Jobs
     app=FastAPI(title='No.N1', docs_url=None, redoc_url=None, openapi_url=None)
     router=APIRouter()
@@ -77,6 +78,10 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
     check(len({x['id'] for x in operators}) == len(operators), 'DUPLICATE_OPERATOR')
     for operator in operators:
         Access(operator)
+        approval=operator.get('runtime_approval')
+        check(approval is None or (isinstance(approval,dict) and set(approval)=={'account','token_file'}
+              and all(isinstance(v,str) and v for v in approval.values()) and approval['account'] in config['accounts']),
+              'INVALID_RUNTIME_APPROVER_MAPPING')
         binding=operator.get('directory_binding')
         check(binding is None or (isinstance(binding,dict) and set(binding)=={'source','resource_id'}
               and all(isinstance(v,str) and v for v in binding.values())), 'INVALID_DIRECTORY_BINDING')
@@ -458,6 +463,8 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
     install(router, state, actor, client, admin_factory, config, employee)
     from .work_api import install as install_work
     install_work(router,state,actor,client)
+    from .intervention_api import install as install_interventions
+    install_interventions(router,state,actor,client,config,approval_factory)
     app.include_router(router,prefix="/api/v1")
     app.include_router(router,prefix="/api/non1",include_in_schema=False)
     return app

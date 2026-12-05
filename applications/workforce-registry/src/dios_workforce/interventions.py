@@ -19,16 +19,16 @@ class Interventions:
             'SELECT * FROM work_approval_sync WHERE work_id=? ORDER BY round_number',(work_id,))]
         return dict(takeovers=takeovers,approvals=approvals,approval_observations=sync)
 
-    async def takeover(self, work_id, client, employee_client, reason, key, *, expected_version):
+    async def takeover(self, work_id, client, employee_client, reason, key, *, expected_version, operator=None):
         identifier(key)
         check(isinstance(reason,str) and 0<len(reason.strip())<=4000,'TAKEOVER_REASON_REQUIRED')
         row=self.work.get(work_id);await self.work.reviewer(row,client)
-        request=encoded(dict(key=key,reason=reason,expected_version=expected_version,operator=row['reviewer']))
+        request=encoded(dict(key=key,reason=reason,expected_version=expected_version,operator=operator or row['reviewer']))
         old=self.db.execute('SELECT * FROM work_takeovers WHERE work_id=? AND round_number=?',
                             (work_id,row['round_number'])).fetchone()
         if old:
             check(old['request']==request,'TAKEOVER_CONFLICT')
-            return await self.reconcile(work_id,client,employee_client,expected_version=row['version'])
+            return await self.reconcile(work_id,client,employee_client,expected_version=row['version'],operator=operator)
         check(row['version']==expected_version,'WORK_ITEM_VERSION_CONFLICT')
         check(row['state'] in ('bound','running','execution_failed','awaiting_confirmation','needs_revision'),
               'WORK_ITEM_NOT_TAKEOVER_READY')
@@ -39,9 +39,9 @@ class Interventions:
                             (work_id,row['round_number'],request))
             self.db.execute("UPDATE work_items SET state='takeover_pending',version=version+1 WHERE id=?",(work_id,))
             self.work.event(work_id,'takeover_requested',dict(json.loads(request),run_id=row['run_id']))
-        return await self.reconcile(work_id,client,employee_client,expected_version=expected_version+1)
+        return await self.reconcile(work_id,client,employee_client,expected_version=expected_version+1,operator=operator)
 
-    async def reconcile(self, work_id, client, employee_client, *, expected_version):
+    async def reconcile(self, work_id, client, employee_client, *, expected_version, operator=None):
         row=self.work.get(work_id);await self.work.reviewer(row,client)
         check(row['version']==expected_version,'WORK_ITEM_VERSION_CONFLICT')
         check(row['state'] in ('takeover_pending','human_owned'),'TAKEOVER_NOT_PENDING')
@@ -66,15 +66,15 @@ class Interventions:
                 self.db.execute("UPDATE work_items SET state='human_owned',version=version+1 WHERE id=?",(work_id,))
             if terminal or old['run_state']!=run_state:
                 self.work.event(work_id,'takeover_confirmed' if terminal else 'takeover_waiting',
-                                dict(run_id=row['run_id'],run_state=run_state,operator=row['reviewer']))
+                                dict(run_id=row['run_id'],run_state=run_state,operator=operator or row['reviewer']))
         return self.work.get(work_id)
 
-    async def handback(self, work_id, reviewer, employee_client, goal, note, key, *, expected_version):
+    async def handback(self, work_id, reviewer, employee_client, goal, note, key, *, expected_version, operator=None):
         identifier(key)
         check(isinstance(goal,str) and 0<len(goal.strip())<=8000,'INVALID_GOAL')
         check(isinstance(note,str) and 0<len(note.strip())<=4000,'HAND_BACK_NOTE_REQUIRED')
         row=self.work.get(work_id);await self.work.reviewer(row,reviewer)
-        request=encoded(dict(goal=goal,note=note,expected_version=expected_version))
+        request=encoded(dict(goal=goal,note=note,expected_version=expected_version,**({"operator":operator} if operator else {})))
         old=self.db.execute('SELECT * FROM work_handbacks WHERE work_id=? AND request_key=?',(work_id,key)).fetchone()
         if old:
             check(old['request']==request,'HAND_BACK_CONFLICT');return json.loads(old['receipt'])
@@ -94,7 +94,7 @@ class Interventions:
                 (goal,actor['active'],work_id))
             self.db.execute("UPDATE work_takeovers SET status='handed_back' WHERE work_id=? AND round_number=?",
                             (work_id,row['round_number']))
-            self.work.event(work_id,'handed_back',dict(key=key,goal=goal,note=note,operator=row['reviewer'],
+            self.work.event(work_id,'handed_back',dict(key=key,goal=goal,note=note,operator=operator or row['reviewer'],
                 previous_round=row['round_number'],previous_run_id=row['run_id']))
             receipt=self.work.get(work_id)
             self.db.execute('INSERT INTO work_handbacks VALUES (?,?,?,?)',(work_id,key,request,encoded(receipt)))

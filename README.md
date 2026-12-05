@@ -4,7 +4,7 @@
 
 从组织和岗位出发，创建数字员工，验证能力，交付工作，复核可追溯成果。No.N+1 面向企业协作，使用 [DiOS](https://github.com/HQIT/DiOS) 提供的执行、授权、恢复与证据能力。
 
-[工作与成果 API](docs/design/work-api-14.md) · [岗位、模板与员工](docs/design/jobs-templates-employees.md) · [员工生命周期与批量创建](docs/design/employee-lifecycle.md) · [企业初始化](docs/design/enterprise-initialization.md) · [组织与员工](docs/design/non1-management-36-37.md) · [部门权限](docs/design/department-access.md) · [标准互联与集成](docs/design/enterprise-directory-integration.md) · [部署](applications/workforce-registry/README.md) · [WBS 与开发计划](https://github.com/HQIT/No.N1/issues/1)
+[人工介入接口](docs/design/human-intervention-15.md) · [工作与成果 API](docs/design/work-api-14.md) · [岗位、模板与员工](docs/design/jobs-templates-employees.md) · [员工生命周期与批量创建](docs/design/employee-lifecycle.md) · [企业初始化](docs/design/enterprise-initialization.md) · [组织与员工](docs/design/non1-management-36-37.md) · [部门权限](docs/design/department-access.md) · [标准互联与集成](docs/design/enterprise-directory-integration.md) · [部署](applications/workforce-registry/README.md) · [WBS 与开发计划](https://github.com/HQIT/No.N1/issues/1)
 
 ## 从企业开始
 
@@ -34,7 +34,9 @@ flowchart LR
 
 ## 一项工作如何落地
 
-在“工作与成果 → 工作列表”创建目标，分派数字员工，跟踪执行并下载成果。完成条件可选成果校验通过后完成或人工确认；退回返工和失败重试保留原工作 ID、历轮 Run 与成果。右侧抽屉查看完整历史，列表按部门、员工、状态和标题筛选。
+在“工作与成果 → 工作列表”创建目标，分派数字员工，跟踪执行并下载成果。完成条件可选成果校验通过后完成或客户应用中的人工确认；退回返工和失败重试保留原工作 ID、历轮 Run 与成果。右侧抽屉查看完整历史，列表按部门、员工、状态和标题筛选。
+
+人工介入由客户应用提供业务入口，No.N+1 提供接管、等待、回复与归还 API，关联工作和历轮成果；DiOS/E2AG 校验取消、恢复准入和工具审批。未确认旧执行终止时持续等待，人工回复后显式启动新一轮。 独立人工身份批准后执行一次，拒绝和撤权均阻止工具执行，重复回复保留同一结果。[查看联验](docs/evidence/human-approval-api-20261205.json)。
 
 ```mermaid
 flowchart LR
