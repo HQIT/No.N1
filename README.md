@@ -8,7 +8,7 @@
 
 ## 近期能力接入
 
-下一步优先完成 [#28 现有授权服务复用评估](https://github.com/HQIT/No.N1/issues/28)，再接 [#26 工作空间与资料](https://github.com/HQIT/No.N1/issues/26)、[#27 知识来源与成果引用](https://github.com/HQIT/No.N1/issues/27)。相关页面仍标为未开放；[范围、复用依据与菜单安排](docs/planning/capability-integration-plan.md)。
+[#28 授权复用评估](docs/design/access-service-compatibility-28.md) 已形成兼容性结论：现有服务可复用，接入需补齐组来源、授权更新和审计契约。首批保持现有权限，下一步接 [#26 工作空间与资料](https://github.com/HQIT/No.N1/issues/26)、[#27 知识来源与成果引用](https://github.com/HQIT/No.N1/issues/27)。相关页面仍标为未开放；[范围、复用依据与菜单安排](docs/planning/capability-integration-plan.md)。
 
 业务人工介入入口由客户应用提供，工作详情保留状态与记录，主导航已撤下独立审批占位。Studio 独立用途待明确，暂保留占位；岗位和员工配置继续使用现有入口。
 
@@ -159,3 +159,9 @@ npm run build
 默认应用 CI 使用独立测试入口，不加载 DiOS 后端。公开 SDK 固定 [DiOS 契约版本](contracts/dios.lock.json)，No.N+1 应用定义独立维护。真实执行与 E2AG 联合测试由 DiOS 仓库维护，双方接口继续按版本化契约验证。140 个原测试方法按职责分别保留，No.N+1 的应用、开发和测试代码已清除 DiOS 后端导入。当前实例以独立 API 与 Worker 运行，业务数据和原历史保留。[迁移与联验](docs/design/independent-development.md)。岗位、模板和员工边界的 33 项后端回归、16 项前端测试、构建、Lint 与浏览器路径通过，[验证证据](docs/evidence/job-catalog-20261204.json)。既有原生五进程/E2AG 和目录桥接证据沿用；真实业务、SSO、外部目录及主体管理 API/SDK 替换分别在原任务中验收。
 
 [组织与身份 #2](https://github.com/HQIT/No.N1/issues/2) · [数字员工 #3](https://github.com/HQIT/No.N1/issues/3) · [WorkItem #4](https://github.com/HQIT/No.N1/issues/4) · [运营 #5](https://github.com/HQIT/No.N1/issues/5)
+
+## 版本、版权与许可
+
+侧栏与窄屏导航底部直接显示产品版本、© ECNU 和许可状态；点击摘要查看完整版权及许可详情。产品授权状态当前显示“许可服务未接入”，账号操作权限仍由“用户组与权限”管理。
+
+版权主体为华东师范大学（ECNU）。个人及组织内部自用免费；代开发、代交付、二次分发和对外商业服务须另行取得书面授权。完整条款见 [源码使用许可](LICENSE.zh-CN.md)，第三方材料沿用各自许可。
