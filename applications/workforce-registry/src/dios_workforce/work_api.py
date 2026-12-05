@@ -90,7 +90,7 @@ class Board:
         meta=self.metadata(row['id'])
         return dict(row,status=STATUS.get(row['state'],'unknown'),raw_state=row['state'],
             metadata={k:v for k,v in meta.items() if k!='request'} if meta else None,
-            read_only=meta is None or row['reviewer'] is not None)
+            read_only=meta is None or row['reviewer'] is not None or not self.access.can_manage(meta['department_id']))
 
     def detail(self,id):
         row=self.get(id)

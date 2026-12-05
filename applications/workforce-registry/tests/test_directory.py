@@ -205,3 +205,15 @@ class DirectoryTests(unittest.IsolatedAsyncioTestCase):
             await self.request('POST','/directory/plans/'+plan['id']+'/apply',{},actor=actor,status=403)
         self.config['directory_sources']['company']['department_groups'][0]['parent_group_id']='engineering'
         self.assertEqual((await self.preview(status=409))['error'],'DIRECTORY_DEPARTMENT_CYCLE')
+
+    async def test_local_job_assignment_survives_source_update_and_preview(self):
+        await self.apply(await self.preview())
+        state=await self.request('GET','/state');m=next(x for x in state['members'] if x['name']=='张三')
+        j=await self.request('POST','/jobs',dict(name='技术顾问',responsibilities='技术支持'))
+        dep=m['department_id']
+        await self.request('PUT','/members/'+m['id']+'/jobs',dict(expected_version=m['version'],assignments=[dict(department_id=dep,job_id=j['id'])]))
+        self.users[0]['displayName']='张三更新';self.users[0]['meta']['version']='W/"2"';self.users[0]['meta']['lastModified']='2026-12-05T02:00:00Z'
+        await self.apply(await self.preview())
+        updated=next(x for x in (await self.request('GET','/state'))['members'] if x['id']==m['id'])
+        self.assertEqual(updated['name'],'张三更新');self.assertEqual(next(x for x in updated['memberships'] if x['department_id']==dep)['job_id'],j['id'])
+        self.assertFalse(updated['can_edit']);self.assertTrue(updated['can_assign_jobs'])

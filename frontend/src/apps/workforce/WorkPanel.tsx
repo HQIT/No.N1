@@ -7,7 +7,7 @@ import type {Employee} from './EmployeePanel';
 import './work-panel.css';
 
 type Api=<T>(path:string,body?:unknown,method?:string)=>Promise<T>;
-type Department={id:string;name:string;active:number};
+type Department={can_manage?:boolean;id:string;name:string;active:number};
 type Artifact={id:string;digest:string;size:number};
 type Work={id:string;version:number;state:string;raw_state:string;status:string;employee:string|null;run_id:string|null;round_number:number;round_goal:string|null;
   specification:{title:string;goal:string;kind:string;sample:string};evidence:{artifacts:Artifact[]}|null;decision:{decision:string;note:string;actor?:string;mode?:string}|null;
@@ -55,7 +55,7 @@ export default function WorkPanel({api,en,admin,employees,departments,refreshSig
       {alert}<form id="create-work" className="non1-form" onChange={()=>setDirty(true)} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const due=String(f.get('due_at')||'');void perform(async()=>{const result=await api<Detail>('/work-items',{key,title:f.get('title'),goal:f.get('goal'),department_id:f.get('department_id'),work_type:f.get('work_type'),sample:f.get('sample'),completion:f.get('completion'),due_at:due?new Date(due).toISOString():null});setCreating(false);setDirty(false);setDetail(result);setDetailTab('work');});}}><fieldset disabled={busy}>
         <label>{t('工作标题','Title')}<input name="title" required maxLength={500}/></label>
         <label>{t('工作目标','Goal')}<textarea name="goal" required maxLength={8000} rows={4}/></label>
-        <label>{t('所属部门','Department')}<select name="department_id" required><option value="">{t('选择部门','Select department')}</option>{departments.filter(d=>d.active).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+        <label>{t('所属部门','Department')}<select name="department_id" required><option value="">{t('选择部门','Select department')}</option>{departments.filter(d=>d.active&&d.can_manage!==false).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
         <label>{t('工作类型','Work type')}<input name="work_type" required maxLength={120} placeholder={t('员工已配置的工作类型','A configured employee work type')}/></label>
         <label>{t('登记输入引用','Registered input reference')}<input name="sample" required maxLength={120}/></label><small className="wb-muted">{t('填写执行服务中已登记的输入编号。','Use an input ID registered with the execution service.')}</small>
         <label>{t('完成条件','Completion condition')}<select name="completion"><option value="result">{t('成果校验通过后完成','Complete after result verification')}</option><option value="manual">{t('成果需要人工确认','Require human confirmation')}</option></select></label>

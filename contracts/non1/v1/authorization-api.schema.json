@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:non1:authorization-api:v1:requests",
+  "title": "No.N+1 job assignment and application role requests",
+  "$defs": {
+    "Group": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "member_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 500,
+          "title": "Member Ids",
+          "type": "array"
+        },
+        "active": {
+          "default": true,
+          "title": "Active",
+          "type": "boolean"
+        },
+        "expected_version": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Expected Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Group",
+      "type": "object"
+    },
+    "Grant": {
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "enum": [
+            "organization_admin",
+            "department_admin",
+            "reader"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "department_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 500,
+          "title": "Department Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "role"
+      ],
+      "title": "Grant",
+      "type": "object"
+    },
+    "Grants": {
+      "additionalProperties": false,
+      "properties": {
+        "grants": {
+          "items": {
+            "$ref": "#/$defs/Grant"
+          },
+          "maxItems": 30,
+          "title": "Grants",
+          "type": "array"
+        },
+        "expected_version": {
+          "minimum": 0,
+          "title": "Expected Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "grants",
+        "expected_version"
+      ],
+      "title": "Grants",
+      "type": "object"
+    },
+    "Binding": {
+      "additionalProperties": false,
+      "properties": {
+        "member_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Member Id"
+        },
+        "expected_version": {
+          "minimum": 0,
+          "title": "Expected Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "expected_version"
+      ],
+      "title": "Binding",
+      "type": "object"
+    },
+    "MembershipJob": {
+      "additionalProperties": false,
+      "properties": {
+        "department_id": {
+          "title": "Department Id",
+          "type": "string"
+        },
+        "job_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Job Id"
+        }
+      },
+      "required": [
+        "department_id"
+      ],
+      "title": "MembershipJob",
+      "type": "object"
+    },
+    "MemberJobs": {
+      "additionalProperties": false,
+      "properties": {
+        "assignments": {
+          "items": {
+            "$ref": "#/$defs/MembershipJob"
+          },
+          "maxItems": 100,
+          "title": "Assignments",
+          "type": "array"
+        },
+        "expected_version": {
+          "minimum": 1,
+          "title": "Expected Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "assignments",
+        "expected_version"
+      ],
+      "title": "MemberJobs",
+      "type": "object"
+    }
+  }
+}

@@ -131,19 +131,21 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_f
                 finally:r.close()
         return operator['id']
 
+    class Caller(str):
+        def __new__(cls,id,write):
+            value=str.__new__(cls,id);value.write=write;return value
+
     async def actor(request:Request):
         auth=request.headers.get('authorization','')
         if not auth and oidc:
             operator, _ = await oidc.authenticate(request)
-            if request.method!='GET' and operator['role']!='admin':raise HTTPException(403,'ADMIN_REQUIRED')
-            return await directory_actor(operator)
+            return Caller(await directory_actor(operator),request.method not in ('GET','HEAD'))
         supplied=auth[7:] if auth.startswith('Bearer ') else ''
         for operator in operators:
             if not operator.get('token_file') or not operator.get('enabled', True):continue
             expected=load(operator['token_file'],private=True).decode().strip()
             if supplied and hmac.compare_digest(hashlib.sha256(supplied.encode()).digest(),hashlib.sha256(expected.encode()).digest()):
-                if request.method!='GET' and operator['role']!='admin':raise HTTPException(403,'ADMIN_REQUIRED')
-                return await directory_actor(operator)
+                    return Caller(await directory_actor(operator),request.method not in ('GET','HEAD'))
         raise HTTPException(401,'AUTHENTICATION_REQUIRED')
 
     from dios_directory.mapping import MappingError
@@ -178,7 +180,12 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_f
                 Jobs(organization)
                 root=organization.root(config.get('organization'))
                 if require_initialized:check(root is not None, 'ORGANIZATION_SETUP_REQUIRED')
-                yield r,organization,Access(next(x for x in operators if x['id']==who))
+                from .authorization import Authorization
+                effective=Authorization(organization).resolve(next(x for x in operators if x['id']==who))
+                if 'permission_sources' in effective and effective.get('department_ids')==[]:raise AccessDenied('NO_APPLICATION_ACCESS')
+                writing=getattr(who,'write',False)
+                if writing and effective['role']!='admin':raise AccessDenied('ADMIN_REQUIRED')
+                yield r,organization,Access(effective,write=writing)
             finally:r.close()
 
     def client(account):
@@ -199,13 +206,15 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_f
                 if row['id'] in ownership:row['can_edit']=False
             visible_departments={x['id'] for x in departments};visible_members={x['id'] for x in members}
             for department in departments:
+                department['can_manage']=access.can_manage(department['id'])
                 if department['parent_id'] not in visible_departments:department['parent_id']=None
                 if department['leader_id'] not in visible_members:department['leader_id']=None
             employees=[x for x in o.employees() if access.allows(x['assignment']['department_id'])]
+            for employee in employees:employee['can_manage']=access.can_manage(employee['assignment']['department_id'])
             employee_ids=[x['id'] for x in employees]
             root=o.root()
             return dict(organization=root['name'] if root else '',organization_root=root,actor=who,role=access.role,
-                access=dict(department_ids=access.departments,manage_hierarchy=access.manage_hierarchy),
+                access=dict(department_ids=access.departments,write_department_ids=access.write_departments,manage_hierarchy=access.manage_hierarchy,sources=access.sources),
                 departments=departments,members=members,employees=employees,
                 employee_drafts=[d for d in o.employee_drafts() if (access.departments is None if d['department_id'] is None else access.allows(d['department_id']))],
                 deleted_departments=[dict(x,parent_id=x['parent_id'] if access.allows(x['parent_id']) else None,leader_id=None) for x in all_departments if x['deleted_at']] if access.manage_hierarchy else [],
@@ -455,6 +464,8 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_f
             result=await r.disable(id,admin_factory(config['admin'],identity,r),expected_version=value.expected_version)
             with r.db:o.audit(who,'employee.disabled',id,dict(version=result['version']))
             return result
+    from .authorization_api import install as install_authorization
+    install_authorization(router,state,actor,config)
     from .templates import install as install_templates
     install_templates(router,state,actor,config)
     from .jobs import install as install_jobs

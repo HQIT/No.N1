@@ -4,7 +4,13 @@
 
 从组织和岗位出发，创建数字员工，验证能力，交付工作，复核可追溯成果。No.N+1 面向企业协作，使用 [DiOS](https://github.com/HQIT/DiOS) 提供的执行、授权、恢复与证据能力。
 
-[人工介入接口](docs/design/human-intervention-15.md) · [工作与成果 API](docs/design/work-api-14.md) · [岗位、模板与员工](docs/design/jobs-templates-employees.md) · [员工生命周期与批量创建](docs/design/employee-lifecycle.md) · [企业初始化](docs/design/enterprise-initialization.md) · [组织与员工](docs/design/non1-management-36-37.md) · [部门权限](docs/design/department-access.md) · [标准互联与集成](docs/design/enterprise-directory-integration.md) · [部署](applications/workforce-registry/README.md) · [WBS 与开发计划](https://github.com/HQIT/No.N1/issues/1)
+[岗位与权限](docs/design/job-role-mapping-10.md) · [人工介入接口](docs/design/human-intervention-15.md) · [工作与成果 API](docs/design/work-api-14.md) · [岗位、模板与员工](docs/design/jobs-templates-employees.md) · [员工生命周期与批量创建](docs/design/employee-lifecycle.md) · [企业初始化](docs/design/enterprise-initialization.md) · [组织与员工](docs/design/non1-management-36-37.md) · [部门权限](docs/design/department-access.md) · [标准互联与集成](docs/design/enterprise-directory-integration.md) · [部署](applications/workforce-registry/README.md) · [WBS 与开发计划](https://github.com/HQIT/No.N1/issues/1)
+
+## 近期能力接入
+
+下一步优先完成 [#28 现有授权服务复用评估](https://github.com/HQIT/No.N1/issues/28)，再接 [#26 工作空间与资料](https://github.com/HQIT/No.N1/issues/26)、[#27 知识来源与成果引用](https://github.com/HQIT/No.N1/issues/27)。相关页面仍标为未开放；[范围、复用依据与菜单安排](docs/planning/capability-integration-plan.md)。
+
+业务人工介入入口由客户应用提供，工作详情保留状态与记录，主导航已撤下独立审批占位。Studio 独立用途待明确，暂保留占位；岗位和员工配置继续使用现有入口。
 
 ## 从企业开始
 
@@ -31,6 +37,12 @@ flowchart LR
 ```
 
 统一 IdP 负责账号登录，No.N+1 负责组织和应用权限，DiOS / E2AG 负责执行授权。没有外部目录时继续使用本地组织管理。[配置、字段映射与恢复契约](docs/design/enterprise-directory-integration.md#scim-目录预览与确认同步9) · [变更点验证](docs/qualification/scim-directory-9.md)
+
+## 岗位清楚，权限明确
+
+成员可在多个部门兼任，并分别关联岗位目录。“组织管理 → 用户组与权限”复用本地组和已同步的 SCIM 组，将已登记登录身份关联企业成员，配置组织管理员、部门管理员或只读角色。
+
+销售可管理、研发只读可以同时配置，角色与部门范围成对生效。移出组、撤任或停用成员后，后续请求重新计算权限；页面操作与 API 使用同一范围。岗位描述职责，权限角色决定操作，DiOS 执行授权由独立链路校验。[模型、配置与接口](docs/design/job-role-mapping-10.md)。
 
 ## 一项工作如何落地
 

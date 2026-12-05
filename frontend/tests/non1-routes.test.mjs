@@ -31,3 +31,11 @@ test("work and execution queries have separate links while legacy work bookmarks
   assert.deepEqual(resolveRoute('/dios/','#workbench/employee/work'),{path:'/work',replace:true});
   assert.equal(sectionFor('/executions')?.id,'executions');
 });
+
+test("retired approvals entry resolves to work without creating a business HIL page",()=>{
+  assert.equal(sections.some(x=>x.id==='approvals'),false);
+  for(const path of ['/approvals','/approvals/'])assert.deepEqual(resolveRoute(path),{path:'/work',replace:true});
+  for(const role of ['employee','supervisor','admin'])assert.deepEqual(resolveRoute('/dios/',`#workbench/${role}/approvals`),{path:'/work',replace:true});
+  assert.deepEqual(resolveRoute('/','#workforce/approvals'),{path:'/work',replace:true});
+  assert.equal(sectionFor('/studio')?.live,false);
+});
