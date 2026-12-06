@@ -28,6 +28,7 @@ class Client:
         return await asyncio.to_thread(self.sdk.object_version, kind, object_id, version)
     async def download_object(self, kind, object_id, version):
         return await asyncio.to_thread(self.sdk.download_object, kind, object_id, version)
+    async def knowledge_source(self, source_id): return await asyncio.to_thread(self.sdk.knowledge_source, source_id)
     async def knowledge_capabilities(self): return await asyncio.to_thread(self.sdk.knowledge_capabilities)
     async def search_knowledge(self, query, *, limit=20): return await asyncio.to_thread(self.sdk.search_knowledge, query, limit=limit)
     async def inputs(self): return await asyncio.to_thread(self.sdk.inputs)

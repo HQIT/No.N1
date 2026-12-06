@@ -479,6 +479,8 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_f
         return Caller(str(caller),False)
     from .knowledge import install as install_knowledge
     install_knowledge(router,state,actor,knowledge_reader,client)
+    from .knowledge_citations import install as install_citations
+    install_citations(router,state,actor,client)
     from .work_api import install as install_work
     install_work(router,state,actor,client)
     from .intervention_api import install as install_interventions
