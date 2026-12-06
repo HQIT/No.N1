@@ -212,7 +212,7 @@ class OIDCLoginTests(unittest.IsolatedAsyncioTestCase):
         response = await self.client.put('/api/v1/organization', json={'name':'Forbidden','expected_version':0},
             headers={'Origin':self.origin, 'X-CSRF-Token':session['csrf_token']})
         self.assertEqual(response.status_code, 403)
-        self.assertEqual(response.json()['detail'], 'ADMIN_REQUIRED')
+        self.assertEqual(response.json()['error'], 'ADMIN_REQUIRED')
 
     async def test_metadata_issuer_redirect_and_legacy_token(self):
         self.bad_metadata = True

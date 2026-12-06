@@ -1,0 +1,34 @@
+{
+  "result": "PASS",
+  "checks": [
+    "same-department-reader-real-object-download",
+    "reader-mutation-denied",
+    "cross-department-list-detail-download-denied",
+    "live-group-revocation-denied",
+    "live-dios-object-revocation-denied",
+    "restored-grants-read-same-bytes",
+    "real-worker-result-integrity",
+    "service-restart-retains-links-and-authorized-read"
+  ],
+  "source_sha256": "173a6c0a77271ae22ea6f7681e247a29788524db4e5e0022af45160f28b4bad6",
+  "example": {
+    "employee": "employee-f9064c6c02b5cc1adad3965aca50b92d",
+    "work": "work-5b033349fd939b7d46f9491496d9af54",
+    "run": "0b43f749-bab3-4d86-994d-40a80d606a79",
+    "space": "space-059ed1a9cc4b42aaa4e359365a58dd64",
+    "department": "dept-4981a9b3e8494829a85ab1aa1195a6b9",
+    "other_department": "dept-5e96c3ed387041efa45a85463bffd32f",
+    "object": {
+      "kind": "file",
+      "id": "8b10e34f-1d81-4aaf-b11d-8094275e2975",
+      "version": 1
+    },
+    "link": "link-a562eafc9ab746c584053cd325ff2a04"
+  },
+  "execution": "existing deterministic synthetic Worker; real DiOS HTTP and SDK; no LLM claim",
+  "users": [
+    "local-admin",
+    "example-reader-26",
+    "example-outsider-26"
+  ]
+}
