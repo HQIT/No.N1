@@ -64,3 +64,18 @@ class CitationTests(unittest.IsolatedAsyncioTestCase):
         self.runtime.download_object=changed
         await self.req('POST',url+'/refresh',{},status=409)
         self.assertEqual((await self.req('GET',url))['items'],[])
+
+    async def test_owned_document_new_version_keeps_original_work_citation(self):
+        import base64,hashlib
+        from dios_workforce.registry import Registry
+        url=await self.setup_receipt();await self.req('POST',url+'/refresh',{})
+        r=Registry(self.path/'state')
+        with r.db:r.db.execute('UPDATE non1_document_state SET owned=1 WHERE id=?',(self.binding['id'],))
+        r.close()
+        async def publish(data,**kwargs):return dict(ref=dict(kind='file',id='document',version=2),descriptor=dict(digest='sha256:'+hashlib.sha256(data).hexdigest(),size=len(data)))
+        self.runtime.publish_file=publish
+        newer=await self.req('POST','/knowledge/uploads',dict(name='new.txt',space_id=self.space['id'],employee_id='employee',expected_version=2,document_id=self.binding['id'],document_version=1,idempotency_key='new-file',content_base64=base64.b64encode(b'new').decode()))
+        citation=(await self.req('GET',url))['items'][0]
+        self.assertEqual(citation['state'],'available');self.assertEqual(citation['object_ref']['version'],1)
+        await self.req('POST','/knowledge/'+newer['id']+'/lifecycle',dict(expected_version=newer['version'],action='archive'))
+        self.assertEqual((await self.req('GET',url))['items'][0]['state'],'unavailable')

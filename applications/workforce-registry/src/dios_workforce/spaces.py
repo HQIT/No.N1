@@ -65,6 +65,8 @@ class Spaces:
         else:
             check(value['employee_id'] and value['object_kind'] and value['object_version'],'OBJECT_REFERENCE_REQUIRED')
             self.employee(value['employee_id'],space['department_id'])
+            from .document_lifecycle import require_active
+            require_active(self.r,value)
 
     def links(self,id):
         return [dict(id=x['id'],**json.loads(x['payload'])) for x in self.r.db.execute('SELECT * FROM non1_space_links WHERE space_id=? ORDER BY created_at',(id,))]
@@ -142,6 +144,9 @@ def install(router,state,actor,client):
         async with state(who) as (r,o,a):
             s=Spaces(r,o,a);space=s.get(id,True,value.expected_version);check(not space['archived'],'SPACE_ARCHIVED')
             check(any(x['id']==link_id for x in s.links(id)),'SPACE_LINK_NOT_FOUND')
+            if r.db.execute("SELECT 1 FROM sqlite_master WHERE name='non1_document_versions'").fetchone():
+                managed=r.db.execute('SELECT 1 FROM non1_document_versions v JOIN non1_document_state d ON d.id=v.document_id WHERE v.link_id=? AND d.owned=1',(link_id,)).fetchone()
+                check(not managed,'DOCUMENT_MANAGED_IN_LIBRARY')
             with r.db:
                 r.db.execute('DELETE FROM non1_space_links WHERE id=? AND space_id=?',(link_id,id));s.bump(id,who,'unlinked',dict(link_id=link_id))
             return s.detail(id)
