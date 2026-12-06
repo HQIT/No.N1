@@ -188,3 +188,6 @@ npm run build
 ![资料版本记录](docs/images/knowledge-document-versions.png)
 
 [资料管理与接口](docs/design/document-upload-32.md)。Embedding、召回和排序方案仍需先讨论确认。
+
+
+外部资料可在详情的“来源”页登记来源系统、原编号和版本，并通过“前往来源系统维护”打开原系统。企业自有资料继续在本平台管理，外部资料保持来源系统维护权。
