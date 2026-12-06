@@ -58,7 +58,7 @@ def install(router,state,actor,client):
             current=Board(r,o,a).get(work_id,True);check(current['version']==row['version'] and current['run_id']==row['run_id'],'WORK_ITEM_VERSION_CONFLICT')
             k=Knowledge(r,o,a);table(r)
             for binding,ref in bindings:
-                now=k.get(binding['id']);now_ref,now_account=k.reference(now)
+                now=k.get(binding['id']);now_ref,now_account=k.reference(now,version_link=ref['id'] if binding['owned'] else None)
                 check(now['enabled'] and now['version']==binding['version'] and now_ref==ref and now_account==o.assignment(row['employee'])['account'],'KNOWLEDGE_VIEW_CHANGED')
             with r.db:
                 for invocation,binding_id,payload in pending:
@@ -75,8 +75,14 @@ def install(router,state,actor,client):
             for row in r.db.execute('SELECT * FROM non1_work_citations WHERE work_id=? ORDER BY round_number,recorded_at',(work_id,)):
                 payload=json.loads(row['payload']);state_value='unavailable'
                 try:
-                    binding=k.get(row['binding_id']);ref,account=k.reference(binding)
-                    check(binding['enabled'],'KNOWLEDGE_BINDING_DISABLED');check(binding['source_id']==payload['source_id'],'CITATION_SOURCE_CHANGED');check(ref['employee_id']==payload['employee_id'],'CITATION_EMPLOYEE_CHANGED');check(payload['object_ref']==dict(kind=ref['object_kind'],id=ref['target_id'],version=ref['object_version']),'CITATION_REFERENCE_CHANGED')
+                    binding=k.get(row['binding_id']);historical=None
+                    if binding['owned']:
+                        obj=payload['object_ref']
+                        historical=r.db.execute('SELECT link_id FROM non1_document_versions WHERE document_id=? AND object_kind=? AND object_id=? AND object_version=?',(binding['id'],obj['kind'],obj['id'],obj['version'])).fetchone()
+                        check(historical is not None,'DOCUMENT_VERSION_NOT_FOUND')
+                    else:check(binding['source_id']==payload['source_id'],'CITATION_SOURCE_CHANGED')
+                    ref,account=k.reference(binding,version_link=historical['link_id'] if historical else None)
+                    check(binding['enabled'],'KNOWLEDGE_BINDING_DISABLED');check(ref['employee_id']==payload['employee_id'],'CITATION_EMPLOYEE_CHANGED');check(payload['object_ref']==dict(kind=ref['object_kind'],id=ref['target_id'],version=ref['object_version']),'CITATION_REFERENCE_CHANGED')
                     c=client(account);source=await c.knowledge_source(payload['source_id'])
                     obj=payload['object_ref'];await c.object_version(obj['kind'],obj['id'],obj['version'])
                     snapshots.append((dict(binding),dict(ref),account))
@@ -89,6 +95,6 @@ def install(router,state,actor,client):
         async with state(who) as (r,o,a):
             Board(r,o,a).get(work_id);k=Knowledge(r,o,a)
             for binding,ref,account in snapshots:
-                now=k.get(binding['id']);now_ref,now_account=k.reference(now)
+                now=k.get(binding['id']);now_ref,now_account=k.reference(now,version_link=ref['id'] if binding['owned'] else None)
                 check(now['enabled'] and now['version']==binding['version'] and now_ref==ref and now_account==account,'KNOWLEDGE_VIEW_CHANGED')
             return dict(items=items)

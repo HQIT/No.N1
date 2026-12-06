@@ -10,6 +10,7 @@ from dios_sdk import WorkloadError
 from .spaces import Spaces
 from .work_api import Strict
 from .registry import check, digest, encoded
+from . import document_lifecycle as documents
 
 class Binding(Strict):
     name: str = Field(min_length=1,max_length=120)
@@ -27,6 +28,12 @@ class Upload(Strict):
     idempotency_key: str = Field(min_length=1,max_length=160)
     content_base64: str = Field(max_length=1398104)
     media_type: str = Field(default='application/octet-stream',max_length=160)
+    document_id: str | None = None
+    document_version: int | None = Field(default=None,ge=1)
+
+class Lifecycle(Strict):
+    expected_version: int = Field(ge=1)
+    action: str = Field(pattern='^(archive|restore|delete)$')
 
 class Search(Strict):
     query: str = Field(min_length=1,max_length=1000)
@@ -34,6 +41,7 @@ class Search(Strict):
 class Knowledge:
     def __init__(self,r,o,a):
         self.r,self.o,self.a=r,o,a;self.spaces=Spaces(r,o,a)
+        documents.schema(r)
         r.db.execute('CREATE TABLE IF NOT EXISTS non1_document_uploads (id TEXT PRIMARY KEY, digest TEXT NOT NULL, account TEXT NOT NULL, result TEXT)')
         r.db.execute('''CREATE TABLE IF NOT EXISTS non1_knowledge_bindings (
         id TEXT PRIMARY KEY,name TEXT NOT NULL,space_id TEXT NOT NULL,link_id TEXT NOT NULL,
@@ -43,14 +51,19 @@ class Knowledge:
         row=self.r.db.execute('SELECT * FROM non1_knowledge_bindings WHERE id=?',(id,)).fetchone()
         check(row is not None,'KNOWLEDGE_BINDING_NOT_FOUND')
         self.spaces.get(row['space_id'])
-        return dict(row)
-    def reference(self,row,write=False):
+        with self.r.db:documents.remember(self.r,dict(row))
+        return dict(row,**documents.metadata(self.r,id))
+    def reference(self,row,write=False,*,version_link=None):
+        check(documents.metadata(self.r,row.get('id',''))['lifecycle']=='active','DOCUMENT_NOT_ACTIVE')
         space=self.spaces.get(row['space_id'])
         if write:
             from .access import AccessDenied
             if not self.a.can_manage(space['department_id']):raise AccessDenied('DEPARTMENT_ACCESS_DENIED')
         check(not space['archived'],'SPACE_ARCHIVED')
-        ref=next((x for x in self.spaces.links(row['space_id']) if x['id']==row['link_id'] and x['kind']=='object'),None)
+        link_id=version_link or row['link_id']
+        if version_link:
+            check(self.r.db.execute('SELECT 1 FROM non1_document_versions WHERE document_id=? AND link_id=?',(row['id'],version_link)).fetchone() is not None,'DOCUMENT_VERSION_NOT_FOUND')
+        ref=next((x for x in self.spaces.links(row['space_id']) if x['id']==link_id and x['kind']=='object'),None)
         check(ref is not None,'SPACE_LINK_NOT_FOUND')
         self.spaces.validate_target(space,ref)
         assignment=self.spaces.employee(ref['employee_id'],space['department_id'])
@@ -64,8 +77,8 @@ def install(router,state,actor,reader,client):
         except ValueError:check(False,'INVALID_FILE_ENCODING')
         check(len(data)<=1048576,'INVALID_FILE_SIZE')
         upload_id='upload-'+digest([who,value.idempotency_key])
-        payload=value.model_dump(exclude={'content_base64'});payload['sha256']=hashlib.sha256(data).hexdigest()
-        hashed=digest(payload)
+        payload=value.model_dump(exclude={'content_base64'},exclude_none=True);payload['sha256']=hashlib.sha256(data).hexdigest()
+        hashed=digest(payload);previous=None
         async with state(who) as (r,o,a):
             k=Knowledge(r,o,a);space=k.spaces.get(value.space_id)
             from .access import AccessDenied
@@ -76,12 +89,21 @@ def install(router,state,actor,reader,client):
             if old:
                 check(old['digest']==hashed and old['account']==account,'UPLOAD_CONFLICT')
                 if old['result']:return k.get(json.loads(old['result'])['id'])
-            check(space['version']==value.expected_version,'SPACE_VERSION_CONFLICT')
+            if value.document_id:
+                document=k.get(value.document_id)
+                check(document['owned'] and document['space_id']==value.space_id,'DOCUMENT_SOURCE_OWNED_ELSEWHERE')
+                check(document['lifecycle']=='active','DOCUMENT_NOT_ACTIVE')
+                if not old:check(document['version']==value.document_version,'KNOWLEDGE_VERSION_CONFLICT')
+                previous,_=k.reference(document,True)
+                check(previous['employee_id']==value.employee_id,'UPLOAD_ACCOUNT_CHANGED')
+            elif not old:check(space['version']==value.expected_version,'SPACE_VERSION_CONFLICT')
             if not old:
                 with r.db:r.db.execute('INSERT INTO non1_document_uploads VALUES (?,?,?,NULL)',(upload_id,hashed,account))
-        result=await client(account).publish_file(data,idempotency_key=upload_id,media_type=value.media_type)
+        options=dict(object_id=previous['target_id'],expected_version=previous['object_version']) if previous else {}
+        result=await client(account).publish_file(data,idempotency_key=upload_id,media_type=value.media_type,**options)
         ref=result.get('ref',{});descriptor=result.get('descriptor',{})
-        check(ref.get('kind')=='file' and ref.get('version')==1 and isinstance(ref.get('id'),str),'UPLOAD_RESULT_INVALID')
+        check(ref.get('kind')=='file' and ref.get('version')==(previous['object_version']+1 if previous else 1) and isinstance(ref.get('id'),str),'UPLOAD_RESULT_INVALID')
+        if previous:check(ref['id']==previous['target_id'],'UPLOAD_RESULT_INVALID')
         check(descriptor.get('digest')=='sha256:'+payload['sha256'] and descriptor.get('size')==len(data),'UPLOAD_RESULT_INVALID')
         async with state(who) as (r,o,a):
             k=Knowledge(r,o,a);space=k.spaces.get(value.space_id)
@@ -91,13 +113,18 @@ def install(router,state,actor,reader,client):
             check(k.spaces.employee(value.employee_id,space['department_id'])['account']==account,'UPLOAD_ACCOUNT_CHANGED')
             old=r.db.execute('SELECT * FROM non1_document_uploads WHERE id=?',(upload_id,)).fetchone()
             if old['result']:return k.get(json.loads(old['result'])['id'])
-            check(space['version']==value.expected_version,'SPACE_VERSION_CONFLICT')
-            kid='knowledge-'+uuid4().hex;lid='link-'+uuid4().hex
+            if previous:
+                document=k.get(value.document_id);now_ref,_=k.reference(document,True)
+                check(now_ref==previous and document['lifecycle']=='active','KNOWLEDGE_VERSION_CONFLICT')
+            kid=value.document_id or 'knowledge-'+uuid4().hex;lid='link-'+uuid4().hex
             link=dict(kind='object',target_id=ref['id'],title=value.name,employee_id=value.employee_id,
-                object_kind='file',object_version=1,purpose='reference')
+                object_kind='file',object_version=ref['version'],purpose='reference')
             with r.db:
                 r.db.execute('INSERT INTO non1_space_links VALUES (?,?,?,?)',(lid,value.space_id,encoded(link),time.time()))
-                r.db.execute('INSERT INTO non1_knowledge_bindings VALUES (?,?,?,?,?,1,1,NULL,?)',(kid,value.name,value.space_id,lid,'','uploaded'))
+                if previous:
+                    r.db.execute("UPDATE non1_knowledge_bindings SET name=?,link_id=?,source_id='',version=version+1,observed_at=NULL,observation='uploaded' WHERE id=?",(value.name,lid,kid))
+                else:r.db.execute('INSERT INTO non1_knowledge_bindings VALUES (?,?,?,?,?,1,1,NULL,?)',(kid,value.name,value.space_id,lid,'','uploaded'))
+                documents.remember(r,dict(id=kid,name=value.name,link_id=lid),who,owned=True)
                 r.db.execute('UPDATE non1_document_uploads SET result=? WHERE id=?',(encoded({'id':kid}),upload_id))
                 k.spaces.bump(value.space_id,who,'uploaded',dict(knowledge_id=kid,object_ref=ref,sha256=payload['sha256']))
             return k.get(kid)
@@ -108,7 +135,9 @@ def install(router,state,actor,reader,client):
             k=Knowledge(r,o,a);items=[]
             for row in r.db.execute('SELECT k.* FROM non1_knowledge_bindings k JOIN non1_spaces s ON s.id=k.space_id ORDER BY k.name'):
                 space=r.db.execute('SELECT * FROM non1_spaces WHERE id=?',(row['space_id'],)).fetchone()
-                if a.allows(space['department_id']):items.append(dict(row,can_manage=a.can_manage(space['department_id']),space_name=space['name']))
+                if a.allows(space['department_id']):
+                    item=k.get(row['id']);manage=a.can_manage(space['department_id'])
+                    if item['lifecycle']=='active' or manage:items.append(dict(item,can_manage=manage,space_name=space['name']))
             return dict(items=items)
 
     async def save(value,who,id=None):
@@ -118,6 +147,8 @@ def install(router,state,actor,reader,client):
                 old=k.get(id)
                 check(old['version']==value.expected_version,'KNOWLEDGE_VERSION_CONFLICT')
                 check(old['space_id']==value.space_id,'KNOWLEDGE_SPACE_IMMUTABLE')
+                check(old['lifecycle']=='active','DOCUMENT_NOT_ACTIVE')
+                if old['owned']:check(old['link_id']==value.link_id,'DOCUMENT_VERSION_IMMUTABLE')
             else:
                 check(value.expected_version==0,'KNOWLEDGE_VERSION_CONFLICT')
                 check(bool(value.source_id),'KNOWLEDGE_SOURCE_REQUIRED')
@@ -136,6 +167,37 @@ def install(router,state,actor,reader,client):
     async def create(value:Binding,who=Depends(actor)):return await save(value,who)
     @router.put('/knowledge/{id}')
     async def update(id:str,value:Binding,who=Depends(actor)):return await save(value,who,id)
+
+    @router.get('/knowledge/{id}/versions')
+    async def versions(id:str,who=Depends(reader)):
+        async with state(who) as (r,o,a):
+            k=Knowledge(r,o,a);row=k.get(id)
+            if row['lifecycle']!='active' and not a.can_manage(k.spaces.get(row['space_id'])['department_id']):
+                from .access import AccessDenied
+                raise AccessDenied('DEPARTMENT_ACCESS_DENIED')
+            return dict(items=[dict(x) for x in r.db.execute('SELECT * FROM non1_document_versions WHERE document_id=? ORDER BY number DESC',(id,))])
+
+    @router.post('/knowledge/{id}/lifecycle')
+    async def lifecycle(id:str,value:Lifecycle,who=Depends(actor)):
+        async with state(who) as (r,o,a):
+            k=Knowledge(r,o,a);row=k.get(id);space=k.spaces.get(row['space_id'])
+            from .access import AccessDenied
+            if not a.can_manage(space['department_id']):raise AccessDenied('DEPARTMENT_ACCESS_DENIED')
+            check(row['version']==value.expected_version,'KNOWLEDGE_VERSION_CONFLICT')
+            prior=r.db.execute('SELECT * FROM non1_document_state WHERE id=?',(id,)).fetchone()
+            current=prior['state']
+            if value.action=='archive':
+                check(current=='active','INVALID_DOCUMENT_TRANSITION');target='archived'
+            elif value.action=='delete':
+                check(current!='deleted','INVALID_DOCUMENT_TRANSITION');target='deleted'
+            else:
+                check(current!='active','INVALID_DOCUMENT_TRANSITION')
+                target=prior['previous_state'] if current=='deleted' else 'active'
+            with r.db:
+                r.db.execute('UPDATE non1_document_state SET state=?,previous_state=? WHERE id=?',(target,current if value.action=='delete' else 'active',id))
+                r.db.execute('UPDATE non1_knowledge_bindings SET version=version+1,observed_at=NULL WHERE id=?',(id,))
+                k.spaces.bump(row['space_id'],who,'document.'+value.action,dict(document_id=id,state=target))
+            return k.get(id)
 
     @router.post('/knowledge/{id}/search')
     async def search(id:str,value:Search,who=Depends(reader)):

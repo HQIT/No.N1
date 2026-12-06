@@ -180,3 +180,11 @@ npm run build
 企业共享资料在 No.N+1 管理，客户业务资料保留来源应用的维护权；解析、embedding 与 recall 等通用能力由 DiOS 提供。现有来源检索和成果出处见 #27；上传、版本与归档按 [#32](https://github.com/HQIT/No.N1/issues/32) 推进，能力和实现状态见 [分层设计](docs/design/knowledge-layering.md)。
 
 知识库现支持通过“添加资料”上传文件、选择空间和使用员工，打开原文或下载；已上传文件与可检索来源分别显示，当前上限 1 MiB。[上传使用与接口](docs/design/document-upload-32.md)。
+
+### 资料版本与恢复
+
+知识库支持上传新版本、查阅和下载历史版本、归档，以及回收站删除/恢复。成果引用固定到原版本；权限检查同时覆盖资料和工作空间中的关联入口。文件通过 DiOS 的标准 S3 适配存储，版本与恢复不依赖具体 S3 产品的专有功能。
+
+![资料版本记录](docs/images/knowledge-document-versions.png)
+
+[资料管理与接口](docs/design/document-upload-32.md)。Embedding、召回和排序方案仍需先讨论确认。
