@@ -24,4 +24,4 @@ API：GET/POST /api/v1/spaces；GET/PUT /spaces/{id}；POST /spaces/{id}/links�
 
 ## 验证与接入条件
 
-6 项新增 ASGI 场景覆盖空间权限/只读、版本冲突、归档、关联持久化、反向查询、上游撤权、解除关联、员工调动和资料版本保留；DiOS 客户端使用隔离替身。前端变更文件 ESLint、TypeScript 和构建通过；真实浏览器创建与归档通过。当前本地部署 accounts 为空，真实对象服务读取及多用户联合验收保持待办，不能以替身结果替代。
+6 项新增 ASGI 场景覆盖空间权限/只读、版本冲突、归档、关联持久化、反向查询、上游撤权、解除关联、员工调动和资料版本保留；DiOS 客户端使用隔离替身。前端变更文件 ESLint、TypeScript 和构建通过；真实浏览器创建与归档通过。真实联验已复用现有 employee-account-2 和 DiOS Worker。管理员、同部门只读者、其他部门只读者分别通过真实 HTTP 验证；组撤权和 DiOS 对象撤权均立即拒绝后续下载，恢复后内容哈希一致。见 docs/evidence/workspaces-26-live-20261206.json。示例录入方式见 examples/workspaces/README.md。
