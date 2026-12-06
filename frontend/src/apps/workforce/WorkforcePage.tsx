@@ -149,7 +149,7 @@ export default function WorkforcePage({sub,navigate=(path:string)=>{window.locat
       <a className="wb-brand" href="/" onClick={e=>follow(e,"/")}><span className="wb-brand-mark">N+</span><span>No.N+1<small>{t("数字员工服务平台","Digital workforce service platform")}</small></span></a>
       <div className="wb-org"><span className="wb-org-icon">N</span><span>{data?.organization||t("企业待初始化","Enterprise setup required")}<small>{data?.access.department_ids!==null&&data?t("已授权部门","Authorized departments"):t("组织管理范围","Organization scope")}</small></span></div>
       <Navigation showPages={Boolean(data?.organization_root)} manageAccess={data?.access.manage_hierarchy} section={section} en={en} follow={follow}/>
-      <div className="wb-sidebar-bottom"><AboutProduct en={en}/><small>{t("由 DiOS 提供执行与治理能力","Execution and governance powered by DiOS")}</small></div>
+      <div className="wb-sidebar-bottom"><AboutProduct en={en}/></div>
     </aside>
     <div className="non1-body"><header className="non1-toolbar"><PreferencesControls />{data&&<span className="non1-account">{data.actor} · {data.role==="reader"?t("只读成员","Reader"):data.access.manage_hierarchy?t("组织管理员","Organization administrator"):t("部门管理员","Department administrator")} <button disabled={busy} onClick={()=>void signOut()}>{t("退出","Sign out")}</button></span>}</header>
     <main className="non1-content">
