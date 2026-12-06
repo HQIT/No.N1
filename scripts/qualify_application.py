@@ -17,7 +17,7 @@ SUITES = {
         "distribution": "dios-workforce-registry",
         "tests": ["test_registry", "test_organization_setup", "test_directory",
                   "test_oidc_login", "test_oidc_renewal", "test_workitems", "test_rework",
-                  "test_groups", "test_interventions", "test_compensations", "test_work_api", "test_intervention_api", "test_authorization"],
+                  "test_groups", "test_interventions", "test_compensations", "test_work_api", "test_intervention_api", "test_authorization", "test_spaces"],
     },
     "directory-bridge": {
         "module": "dios_directory.mapping",
