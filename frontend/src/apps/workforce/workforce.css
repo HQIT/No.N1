@@ -34,7 +34,7 @@
 .non1-management .navigation-group>button:hover{background:var(--wb-c-f7f8fb)}
 .non1-management .navigation-children{margin:4px 0 4px 16px;padding-left:10px}
 .non1-management .wb-sidebar .navigation-children a{min-height:36px;padding:7px 12px}
-.non1-management .wb-sidebar-bottom{flex-shrink:0;margin-top:16px;padding:12px 4px 0;line-height:1.6;color:var(--wb-muted)}
+.non1-management .wb-sidebar-bottom{flex-shrink:0;margin-top:16px;padding:12px 0 0;line-height:1.6;color:var(--wb-muted)}
 .non1-management .disclosure-chevron{display:block;width:16px;height:16px;flex:0 0 16px;transform:rotate(0deg);transform-origin:center;transition:transform .16s ease}
 .non1-management .disclosure-chevron[data-open=true]{transform:rotate(90deg)}
 .non1-management .org-node>button:first-child:not(:last-child){display:grid;place-items:center;width:28px;height:32px;flex:0 0 28px;padding:0}
@@ -131,10 +131,10 @@
 .non1-management .non1-navigation-dialog nav a{display:flex;white-space:normal;min-height:44px}
 .mobile-navigation-toggle:focus-visible,.non1-navigation-dialog button:focus-visible,.non1-navigation-dialog a:focus-visible{outline:2px solid var(--wb-blue);outline-offset:2px}
 
-.non1-management .non1-about-link{display:block;width:100%;border:0;padding:8px 0;margin-bottom:6px;color:var(--wb-ink);text-align:left}
+.non1-management .non1-about-link{display:block;width:100%;border:0;padding:10px 12px;margin-bottom:0;color:var(--wb-ink);text-align:left}
 .non1-about-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;line-height:1.5}
 .non1-about-version{font-size:12px;color:var(--wb-muted);white-space:nowrap}
-.non1-about-meta{display:block;margin-top:4px;font-size:11px;line-height:1.5;color:var(--wb-muted);white-space:normal}
+.non1-about-meta{display:flex;justify-content:space-between;gap:8px;margin-top:4px;font-size:11px;line-height:1.5;color:var(--wb-muted);white-space:normal}
 .non1-navigation-dialog>footer{flex-shrink:0;padding:12px 16px;border-top:1px solid var(--wb-line)}
 .non1-management .non1-navigation-dialog .non1-about-link{width:100%;min-height:44px;margin:0;padding:10px 12px;text-align:left}
 .non1-about-product dl{margin:24px 0}.non1-about-product dl>div{display:grid;grid-template-columns:110px minmax(0,1fr);gap:16px;padding:12px 0;border-bottom:1px solid var(--wb-line)}

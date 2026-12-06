@@ -1,0 +1,100 @@
+"""Persist verified Runtime retrieval references by work round; no content cache."""
+import json,time
+from fastapi import Depends
+from .work_api import Board,Strict
+from .registry import check,encoded
+from .knowledge import Knowledge
+from dios_sdk import WorkloadError
+
+class Refresh(Strict):
+    pass
+
+def table(r):
+    r.db.execute('''CREATE TABLE IF NOT EXISTS non1_work_citations (
+    work_id TEXT NOT NULL,round_number INTEGER NOT NULL,invocation_id TEXT NOT NULL,
+    source_id TEXT NOT NULL,binding_id TEXT NOT NULL,payload TEXT NOT NULL,recorded_at REAL NOT NULL,
+    PRIMARY KEY(work_id,round_number,invocation_id,source_id))''')
+
+def install(router,state,actor,client):
+    @router.post('/work-items/{work_id}/knowledge/refresh')
+    async def refresh(work_id:str,value:Refresh,who=Depends(actor)):
+        async with state(who) as (r,o,a):
+            b=Board(r,o,a);row=b.get(work_id,True);check(row['employee'] and row['run_id'],'WORK_EXECUTION_REQUIRED')
+            a.require_employee(o,row['employee']);c=client(o.assignment(row['employee'])['account'])
+            k=Knowledge(r,o,a);table(r);bindings=[]
+            for raw in r.db.execute('SELECT * FROM non1_knowledge_bindings WHERE enabled=1'):
+                try:
+                    binding=k.get(raw['id']);ref,_=k.reference(binding)
+                    if ref['employee_id']==row['employee']:bindings.append((binding,ref))
+                except Exception as exc:
+                    from .access import AccessDenied
+                    from .registry import RegistryError
+                    if not isinstance(exc,(AccessDenied,RegistryError)):raise
+        calls=await c.tools(row['run_id']);check(not calls.get('at_limit'),'TOOL_HISTORY_LIMIT_REACHED')
+        pending=[]
+        for call in calls.get('items',[]):
+            if call.get('state')!='succeeded' or call.get('permission',{}).get('action')!='knowledge.search':continue
+            detail=await c.tool(row['run_id'],call['id'])
+            check(detail.get('run_id')==row['run_id'] and detail.get('id')==call['id'] and detail.get('state')=='succeeded' and detail.get('permission',{}).get('action')=='knowledge.search','TOOL_BINDING_MISMATCH')
+            result_ref=detail.get('result_object_ref');check(isinstance(result_ref,dict),'TOOL_RESULT_REFERENCE_UNAVAILABLE')
+            blob=await c.download_object(result_ref['kind'],result_ref['id'],result_ref['version'])
+            try:result=json.loads(blob)
+            except (ValueError,UnicodeError):check(False,'KNOWLEDGE_RESULT_INVALID')
+            check(isinstance(result,dict) and not result.get('isError') and isinstance(result.get('content'),list),'KNOWLEDGE_RESULT_INVALID')
+            for block in result.get('content',[]):
+                if not isinstance(block,dict) or block.get('type')!='text':continue
+                try:document=json.loads(block['text'])
+                except (ValueError,KeyError):continue
+                if not isinstance(document,dict) or document.get('contract')!='dios.knowledge/v1':continue
+                check(isinstance(document.get('items'),list),'KNOWLEDGE_RESULT_INVALID')
+                for item in document.get('items',[]):
+                    check(isinstance(item,dict) and all(key in item for key in ('source_id','source_revision','object_ref','provenance','descriptor')),'KNOWLEDGE_RESULT_INVALID')
+                    matched=next(((x,ref) for x,ref in bindings if x['source_id']==item.get('source_id') and item.get('object_ref')==dict(kind=ref['object_kind'],id=ref['target_id'],version=ref['object_version'])),None)
+                    if not matched:continue
+                    binding,ref=matched
+                    payload=dict(source_id=item['source_id'],source_revision=item['source_revision'],object_ref=item['object_ref'],provenance=item['provenance'],descriptor=item['descriptor'],run_id=row['run_id'],attempt_id=detail['attempt_id'],session_id=detail['session_id'],result_object_ref=result_ref,employee_id=row['employee'])
+                    pending.append((call['id'],binding['id'],payload))
+        async with state(who) as (r,o,a):
+            current=Board(r,o,a).get(work_id,True);check(current['version']==row['version'] and current['run_id']==row['run_id'],'WORK_ITEM_VERSION_CONFLICT')
+            k=Knowledge(r,o,a);table(r)
+            for binding,ref in bindings:
+                now=k.get(binding['id']);now_ref,now_account=k.reference(now,version_link=ref['id'] if binding['owned'] else None)
+                check(now['enabled'] and now['version']==binding['version'] and now_ref==ref and now_account==o.assignment(row['employee'])['account'],'KNOWLEDGE_VIEW_CHANGED')
+            with r.db:
+                for invocation,binding_id,payload in pending:
+                    old=r.db.execute('SELECT payload FROM non1_work_citations WHERE work_id=? AND round_number=? AND invocation_id=? AND source_id=?',(work_id,row['round_number'],invocation,payload['source_id'])).fetchone()
+                    check(not old or old[0]==encoded(payload),'CITATION_RECEIPT_CONFLICT')
+                    r.db.execute('INSERT OR IGNORE INTO non1_work_citations VALUES (?,?,?,?,?,?,?)',(work_id,row['round_number'],invocation,payload['source_id'],binding_id,encoded(payload),time.time()))
+                o.audit(who,'work.citations-refreshed',work_id,dict(round_number=row['round_number'],citations=len(pending)))
+            return dict(recorded=len(pending),round_number=row['round_number'])
+
+    @router.get('/work-items/{work_id}/knowledge')
+    async def history(work_id:str,who=Depends(actor)):
+        async with state(who) as (r,o,a):
+            Board(r,o,a).get(work_id);k=Knowledge(r,o,a);table(r);items=[];snapshots=[]
+            for row in r.db.execute('SELECT * FROM non1_work_citations WHERE work_id=? ORDER BY round_number,recorded_at',(work_id,)):
+                payload=json.loads(row['payload']);state_value='unavailable'
+                try:
+                    binding=k.get(row['binding_id']);historical=None
+                    if binding['owned']:
+                        obj=payload['object_ref']
+                        historical=r.db.execute('SELECT link_id FROM non1_document_versions WHERE document_id=? AND object_kind=? AND object_id=? AND object_version=?',(binding['id'],obj['kind'],obj['id'],obj['version'])).fetchone()
+                        check(historical is not None,'DOCUMENT_VERSION_NOT_FOUND')
+                    else:check(binding['source_id']==payload['source_id'],'CITATION_SOURCE_CHANGED')
+                    ref,account=k.reference(binding,version_link=historical['link_id'] if historical else None)
+                    check(binding['enabled'],'KNOWLEDGE_BINDING_DISABLED');check(ref['employee_id']==payload['employee_id'],'CITATION_EMPLOYEE_CHANGED');check(payload['object_ref']==dict(kind=ref['object_kind'],id=ref['target_id'],version=ref['object_version']),'CITATION_REFERENCE_CHANGED')
+                    c=client(account);source=await c.knowledge_source(payload['source_id'])
+                    obj=payload['object_ref'];await c.object_version(obj['kind'],obj['id'],obj['version'])
+                    snapshots.append((dict(binding),dict(ref),account))
+                    state_value='available' if source['revision']==payload['source_revision'] and source['object_ref']==obj else 'source_updated'
+                except Exception as exc:
+                    from .access import AccessDenied
+                    from .registry import RegistryError
+                    if not isinstance(exc,(AccessDenied,RegistryError,WorkloadError,TimeoutError,OSError)):raise
+                items.append(dict(round_number=row['round_number'],invocation_id=row['invocation_id'],recorded_at=row['recorded_at'],state=state_value,**(payload if state_value!='unavailable' else {'source_id':row['source_id']})))
+        async with state(who) as (r,o,a):
+            Board(r,o,a).get(work_id);k=Knowledge(r,o,a)
+            for binding,ref,account in snapshots:
+                now=k.get(binding['id']);now_ref,now_account=k.reference(now,version_link=ref['id'] if binding['owned'] else None)
+                check(now['enabled'] and now['version']==binding['version'] and now_ref==ref and now_account==account,'KNOWLEDGE_VIEW_CHANGED')
+            return dict(items=items)

@@ -8,7 +8,7 @@
 
 ## 近期能力接入
 
-[#28 授权复用评估](docs/design/access-service-compatibility-28.md) 已形成兼容性结论：现有服务可复用，接入需补齐组来源、授权更新和审计契约。首批保持现有权限，下一步接 [#26 工作空间与资料](https://github.com/HQIT/No.N1/issues/26)、[#27 知识来源与成果引用](https://github.com/HQIT/No.N1/issues/27)。相关页面仍标为未开放；[范围、复用依据与菜单安排](docs/planning/capability-integration-plan.md)。
+[#28 授权复用评估](docs/design/access-service-compatibility-28.md) 已形成兼容性结论：现有服务可复用，接入需补齐组来源、授权更新和审计契约。首批保持现有权限，下一步接 [#26 工作空间与资料](https://github.com/HQIT/No.N1/issues/26)、[#27 知识来源与成果引用](https://github.com/HQIT/No.N1/issues/27)。工作空间和知识来源检索页面已开放；[范围、复用依据与菜单安排](docs/planning/capability-integration-plan.md)。
 
 业务人工介入入口由客户应用提供，工作详情保留状态与记录，主导航已撤下独立审批占位。Studio 独立用途待明确，暂保留占位；岗位和员工配置继续使用现有入口。
 
@@ -171,3 +171,23 @@ npm run build
 工作空间按部门组织资料引用、数字员工、工作及成果，支持创建、编辑、归档和恢复。空间抽屉可直接查看已关联工作的多轮成果；工作详情可反查空间。资料通过 DiOS 公开 SDK 按固定版本读取并校验，空间权限与来源权限同时生效。[接口与分层](docs/design/workspaces-26.md)。知识来源检索由 #27 接续，记忆不在首批范围。
 
 体验入口：工作空间中的“示例 · 资料核验空间”关联示例员工、输入资料和已完成工作，可下载真实 Worker 成果；岗位、模板、成员与权限页面提供对应示例。[示例说明](examples/workspaces/README.md)。
+
+### 知识库
+
+知识库管理员工可参考的资料。打开“示例 · 输入边界知识”，搜索“空列表”查看内容和出处；工作空间和工作详情支持就地检索。打开工作“示例 · 员工检索与出处核验”，可查看已完成成果及员工工具的检索出处，按轮次保留版本和位置。来源撤权后隐藏受限详情。[使用方法与接口](docs/design/knowledge-27.md)。
+### 企业资料与知识库
+
+企业共享资料在 No.N+1 管理，客户业务资料保留来源应用的维护权；解析、embedding 与 recall 等通用能力由 DiOS 提供。现有来源检索和成果出处见 #27；上传、版本与归档按 [#32](https://github.com/HQIT/No.N1/issues/32) 推进，能力和实现状态见 [分层设计](docs/design/knowledge-layering.md)。
+
+知识库现支持通过“添加资料”上传文件、选择空间和使用员工，打开原文或下载；已上传文件与可检索来源分别显示，当前上限 1 MiB。[上传使用与接口](docs/design/document-upload-32.md)。
+
+### 资料版本与恢复
+
+知识库支持上传新版本、查阅和下载历史版本、归档，以及回收站删除/恢复。成果引用固定到原版本；权限检查同时覆盖资料和工作空间中的关联入口。文件通过 DiOS 的标准 S3 适配存储，版本与恢复不依赖具体 S3 产品的专有功能。
+
+![资料版本记录](docs/images/knowledge-document-versions.png)
+
+[资料管理与接口](docs/design/document-upload-32.md)。Embedding、召回和排序方案仍需先讨论确认。
+
+
+外部资料可在详情的“来源”页登记来源系统、原编号和版本，并通过“前往来源系统维护”打开原系统。企业自有资料继续在本平台管理，外部资料保持来源系统维护权。
