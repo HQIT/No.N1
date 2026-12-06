@@ -5,7 +5,8 @@ import hashlib
 import json
 from uuid import uuid4
 from fastapi import Depends
-from pydantic import Field
+from pydantic import Field, field_validator
+from urllib.parse import urlsplit
 from dios_sdk import WorkloadError
 from .spaces import Spaces
 from .work_api import Strict
@@ -35,6 +36,24 @@ class Lifecycle(Strict):
     expected_version: int = Field(ge=1)
     action: str = Field(pattern='^(archive|restore|delete)$')
 
+class ExternalSource(Strict):
+    expected_version: int = Field(ge=1)
+    system: str = Field(min_length=1,max_length=120)
+    record_id: str = Field(min_length=1,max_length=200)
+    revision: str = Field(min_length=1,max_length=120)
+    maintenance_url: str = Field(default='',max_length=2048)
+
+    @field_validator('maintenance_url')
+    @classmethod
+    def safe_url(cls,value):
+        if not value:return value
+        parsed=urlsplit(value)
+        if (value != value.strip() or any(ord(c)<33 for c in value) or '\\' in value
+            or parsed.scheme not in ('http','https') or not parsed.hostname
+            or parsed.username is not None or parsed.password is not None):
+            raise ValueError('Use an HTTP(S) source page URL without credentials')
+        return value
+
 class Search(Strict):
     query: str = Field(min_length=1,max_length=1000)
 
@@ -42,6 +61,7 @@ class Knowledge:
     def __init__(self,r,o,a):
         self.r,self.o,self.a=r,o,a;self.spaces=Spaces(r,o,a)
         documents.schema(r)
+        r.db.execute('CREATE TABLE IF NOT EXISTS non1_external_sources (document_id TEXT PRIMARY KEY,payload TEXT NOT NULL)')
         r.db.execute('CREATE TABLE IF NOT EXISTS non1_document_uploads (id TEXT PRIMARY KEY, digest TEXT NOT NULL, account TEXT NOT NULL, result TEXT)')
         r.db.execute('''CREATE TABLE IF NOT EXISTS non1_knowledge_bindings (
         id TEXT PRIMARY KEY,name TEXT NOT NULL,space_id TEXT NOT NULL,link_id TEXT NOT NULL,
@@ -52,7 +72,8 @@ class Knowledge:
         check(row is not None,'KNOWLEDGE_BINDING_NOT_FOUND')
         self.spaces.get(row['space_id'])
         with self.r.db:documents.remember(self.r,dict(row))
-        return dict(row,**documents.metadata(self.r,id))
+        external=self.r.db.execute('SELECT payload FROM non1_external_sources WHERE document_id=?',(id,)).fetchone()
+        return dict(row,**documents.metadata(self.r,id),external=json.loads(external['payload']) if external else None)
     def reference(self,row,write=False,*,version_link=None):
         check(documents.metadata(self.r,row.get('id',''))['lifecycle']=='active','DOCUMENT_NOT_ACTIVE')
         space=self.spaces.get(row['space_id'])
@@ -167,6 +188,22 @@ def install(router,state,actor,reader,client):
     async def create(value:Binding,who=Depends(actor)):return await save(value,who)
     @router.put('/knowledge/{id}')
     async def update(id:str,value:Binding,who=Depends(actor)):return await save(value,who,id)
+
+    @router.put('/knowledge/{id}/external-source')
+    async def external_source(id:str,value:ExternalSource,who=Depends(actor)):
+        async with state(who) as (r,o,a):
+            k=Knowledge(r,o,a);row=k.get(id);space=k.spaces.get(row['space_id'])
+            from .access import AccessDenied
+            if not a.can_manage(space['department_id']):raise AccessDenied('DEPARTMENT_ACCESS_DENIED')
+            check(not row['owned'],'DOCUMENT_SOURCE_IS_LOCAL')
+            check(row['lifecycle']=='active' and not space['archived'],'DOCUMENT_NOT_ACTIVE')
+            check(row['version']==value.expected_version,'KNOWLEDGE_VERSION_CONFLICT')
+            payload=value.model_dump(exclude={'expected_version'})
+            with r.db:
+                r.db.execute('INSERT OR REPLACE INTO non1_external_sources VALUES (?,?)',(id,encoded(payload)))
+                r.db.execute('UPDATE non1_knowledge_bindings SET version=version+1 WHERE id=?',(id,))
+                k.spaces.bump(row['space_id'],who,'document.external_source',dict(document_id=id,**payload))
+            return k.get(id)
 
     @router.get('/knowledge/{id}/versions')
     async def versions(id:str,who=Depends(reader)):
