@@ -1,20 +1,32 @@
 """Knowledge bindings reuse space references and the public retrieval SDK."""
 import time
+import base64
+import hashlib
+import json
 from uuid import uuid4
 from fastapi import Depends
 from pydantic import Field
 from dios_sdk import WorkloadError
 from .spaces import Spaces
 from .work_api import Strict
-from .registry import check
+from .registry import check, digest, encoded
 
 class Binding(Strict):
     name: str = Field(min_length=1,max_length=120)
     space_id: str = Field(min_length=1,max_length=200)
     link_id: str = Field(min_length=1,max_length=200)
-    source_id: str = Field(min_length=1,max_length=160)
+    source_id: str = Field(max_length=160)
     expected_version: int = Field(default=0,ge=0)
     enabled: bool = True
+
+class Upload(Strict):
+    name: str = Field(min_length=1,max_length=120)
+    space_id: str = Field(min_length=1,max_length=200)
+    employee_id: str = Field(min_length=1,max_length=200)
+    expected_version: int = Field(ge=1)
+    idempotency_key: str = Field(min_length=1,max_length=160)
+    content_base64: str = Field(max_length=1398104)
+    media_type: str = Field(default='application/octet-stream',max_length=160)
 
 class Search(Strict):
     query: str = Field(min_length=1,max_length=1000)
@@ -22,6 +34,7 @@ class Search(Strict):
 class Knowledge:
     def __init__(self,r,o,a):
         self.r,self.o,self.a=r,o,a;self.spaces=Spaces(r,o,a)
+        r.db.execute('CREATE TABLE IF NOT EXISTS non1_document_uploads (id TEXT PRIMARY KEY, digest TEXT NOT NULL, account TEXT NOT NULL, result TEXT)')
         r.db.execute('''CREATE TABLE IF NOT EXISTS non1_knowledge_bindings (
         id TEXT PRIMARY KEY,name TEXT NOT NULL,space_id TEXT NOT NULL,link_id TEXT NOT NULL,
         source_id TEXT NOT NULL,version INTEGER NOT NULL,enabled INTEGER NOT NULL,
@@ -45,6 +58,50 @@ class Knowledge:
 
 
 def install(router,state,actor,reader,client):
+    @router.post('/knowledge/uploads')
+    async def upload(value:Upload,who=Depends(actor)):
+        try:data=base64.b64decode(value.content_base64,validate=True)
+        except ValueError:check(False,'INVALID_FILE_ENCODING')
+        check(len(data)<=1048576,'INVALID_FILE_SIZE')
+        upload_id='upload-'+digest([who,value.idempotency_key])
+        payload=value.model_dump(exclude={'content_base64'});payload['sha256']=hashlib.sha256(data).hexdigest()
+        hashed=digest(payload)
+        async with state(who) as (r,o,a):
+            k=Knowledge(r,o,a);space=k.spaces.get(value.space_id)
+            from .access import AccessDenied
+            if not a.can_manage(space['department_id']):raise AccessDenied('DEPARTMENT_ACCESS_DENIED')
+            check(not space['archived'],'SPACE_ARCHIVED')
+            assignment=k.spaces.employee(value.employee_id,space['department_id']);account=assignment['account']
+            old=r.db.execute('SELECT * FROM non1_document_uploads WHERE id=?',(upload_id,)).fetchone()
+            if old:
+                check(old['digest']==hashed and old['account']==account,'UPLOAD_CONFLICT')
+                if old['result']:return k.get(json.loads(old['result'])['id'])
+            check(space['version']==value.expected_version,'SPACE_VERSION_CONFLICT')
+            if not old:
+                with r.db:r.db.execute('INSERT INTO non1_document_uploads VALUES (?,?,?,NULL)',(upload_id,hashed,account))
+        result=await client(account).publish_file(data,idempotency_key=upload_id,media_type=value.media_type)
+        ref=result.get('ref',{});descriptor=result.get('descriptor',{})
+        check(ref.get('kind')=='file' and ref.get('version')==1 and isinstance(ref.get('id'),str),'UPLOAD_RESULT_INVALID')
+        check(descriptor.get('digest')=='sha256:'+payload['sha256'] and descriptor.get('size')==len(data),'UPLOAD_RESULT_INVALID')
+        async with state(who) as (r,o,a):
+            k=Knowledge(r,o,a);space=k.spaces.get(value.space_id)
+            from .access import AccessDenied
+            if not a.can_manage(space['department_id']):raise AccessDenied('DEPARTMENT_ACCESS_DENIED')
+            check(not space['archived'],'SPACE_ARCHIVED')
+            check(k.spaces.employee(value.employee_id,space['department_id'])['account']==account,'UPLOAD_ACCOUNT_CHANGED')
+            old=r.db.execute('SELECT * FROM non1_document_uploads WHERE id=?',(upload_id,)).fetchone()
+            if old['result']:return k.get(json.loads(old['result'])['id'])
+            check(space['version']==value.expected_version,'SPACE_VERSION_CONFLICT')
+            kid='knowledge-'+uuid4().hex;lid='link-'+uuid4().hex
+            link=dict(kind='object',target_id=ref['id'],title=value.name,employee_id=value.employee_id,
+                object_kind='file',object_version=1,purpose='reference')
+            with r.db:
+                r.db.execute('INSERT INTO non1_space_links VALUES (?,?,?,?)',(lid,value.space_id,encoded(link),time.time()))
+                r.db.execute('INSERT INTO non1_knowledge_bindings VALUES (?,?,?,?,?,1,1,NULL,?)',(kid,value.name,value.space_id,lid,'','uploaded'))
+                r.db.execute('UPDATE non1_document_uploads SET result=? WHERE id=?',(encoded({'id':kid}),upload_id))
+                k.spaces.bump(value.space_id,who,'uploaded',dict(knowledge_id=kid,object_ref=ref,sha256=payload['sha256']))
+            return k.get(kid)
+
     @router.get('/knowledge')
     async def listing(who=Depends(actor)):
         async with state(who) as (r,o,a):
@@ -61,7 +118,9 @@ def install(router,state,actor,reader,client):
                 old=k.get(id)
                 check(old['version']==value.expected_version,'KNOWLEDGE_VERSION_CONFLICT')
                 check(old['space_id']==value.space_id,'KNOWLEDGE_SPACE_IMMUTABLE')
-            else:check(value.expected_version==0,'KNOWLEDGE_VERSION_CONFLICT')
+            else:
+                check(value.expected_version==0,'KNOWLEDGE_VERSION_CONFLICT')
+                check(bool(value.source_id),'KNOWLEDGE_SOURCE_REQUIRED')
             space=k.spaces.get(value.space_id)
             from .access import AccessDenied
             if not a.can_manage(space['department_id']):raise AccessDenied('DEPARTMENT_ACCESS_DENIED')
@@ -81,7 +140,7 @@ def install(router,state,actor,reader,client):
     @router.post('/knowledge/{id}/search')
     async def search(id:str,value:Search,who=Depends(reader)):
         async with state(who) as (r,o,a):
-            k=Knowledge(r,o,a);row=k.get(id);check(row['enabled'],'KNOWLEDGE_BINDING_DISABLED');ref,account=k.reference(row)
+            k=Knowledge(r,o,a);row=k.get(id);check(row['enabled'],'KNOWLEDGE_BINDING_DISABLED');check(bool(row['source_id']),'KNOWLEDGE_NOT_INDEXED');ref,account=k.reference(row)
         c=client(account)
         try:
             capabilities=await c.knowledge_capabilities()

@@ -178,3 +178,5 @@ npm run build
 ### 企业资料与知识库
 
 企业共享资料在 No.N+1 管理，客户业务资料保留来源应用的维护权；解析、embedding 与 recall 等通用能力由 DiOS 提供。现有来源检索和成果出处见 #27；上传、版本与归档按 [#32](https://github.com/HQIT/No.N1/issues/32) 推进，能力和实现状态见 [分层设计](docs/design/knowledge-layering.md)。
+
+知识库现支持通过“添加资料”上传文件、选择空间和使用员工，打开原文或下载；已上传文件与可检索来源分别显示，当前上限 1 MiB。[上传使用与接口](docs/design/document-upload-32.md)。
