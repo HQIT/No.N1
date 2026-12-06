@@ -8,7 +8,7 @@
 
 ## 近期能力接入
 
-[#28 授权复用评估](docs/design/access-service-compatibility-28.md) 已形成兼容性结论：现有服务可复用，接入需补齐组来源、授权更新和审计契约。首批保持现有权限，下一步接 [#26 工作空间与资料](https://github.com/HQIT/No.N1/issues/26)、[#27 知识来源与成果引用](https://github.com/HQIT/No.N1/issues/27)。相关页面仍标为未开放；[范围、复用依据与菜单安排](docs/planning/capability-integration-plan.md)。
+[#28 授权复用评估](docs/design/access-service-compatibility-28.md) 已形成兼容性结论：现有服务可复用，接入需补齐组来源、授权更新和审计契约。首批保持现有权限，下一步接 [#26 工作空间与资料](https://github.com/HQIT/No.N1/issues/26)、[#27 知识来源与成果引用](https://github.com/HQIT/No.N1/issues/27)。工作空间和知识来源检索页面已开放；[范围、复用依据与菜单安排](docs/planning/capability-integration-plan.md)。
 
 业务人工介入入口由客户应用提供，工作详情保留状态与记录，主导航已撤下独立审批占位。Studio 独立用途待明确，暂保留占位；岗位和员工配置继续使用现有入口。
 
@@ -171,3 +171,7 @@ npm run build
 工作空间按部门组织资料引用、数字员工、工作及成果，支持创建、编辑、归档和恢复。空间抽屉可直接查看已关联工作的多轮成果；工作详情可反查空间。资料通过 DiOS 公开 SDK 按固定版本读取并校验，空间权限与来源权限同时生效。[接口与分层](docs/design/workspaces-26.md)。知识来源检索由 #27 接续，记忆不在首批范围。
 
 体验入口：工作空间中的“示例 · 资料核验空间”关联示例员工、输入资料和已完成工作，可下载真实 Worker 成果；岗位、模板、成员与权限页面提供对应示例。[示例说明](examples/workspaces/README.md)。
+
+### 知识来源
+
+知识页面可关联空间内资料，使用既有知识服务检索并查看来源版本、位置及最近观测。打开“示例 · 输入边界知识”，搜索“空列表”体验真实来源读取。[接口与接入范围](docs/design/knowledge-27.md)。员工工具检索与工作成果引用继续按 #27 接通。

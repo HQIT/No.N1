@@ -1,0 +1,103 @@
+"""Knowledge bindings reuse space references and the public retrieval SDK."""
+import time
+from uuid import uuid4
+from fastapi import Depends
+from pydantic import Field
+from dios_sdk import WorkloadError
+from .spaces import Spaces
+from .work_api import Strict
+from .registry import check
+
+class Binding(Strict):
+    name: str = Field(min_length=1,max_length=120)
+    space_id: str = Field(min_length=1,max_length=200)
+    link_id: str = Field(min_length=1,max_length=200)
+    source_id: str = Field(min_length=1,max_length=160)
+    expected_version: int = Field(default=0,ge=0)
+    enabled: bool = True
+
+class Search(Strict):
+    query: str = Field(min_length=1,max_length=1000)
+
+class Knowledge:
+    def __init__(self,r,o,a):
+        self.r,self.o,self.a=r,o,a;self.spaces=Spaces(r,o,a)
+        r.db.execute('''CREATE TABLE IF NOT EXISTS non1_knowledge_bindings (
+        id TEXT PRIMARY KEY,name TEXT NOT NULL,space_id TEXT NOT NULL,link_id TEXT NOT NULL,
+        source_id TEXT NOT NULL,version INTEGER NOT NULL,enabled INTEGER NOT NULL,
+        observed_at REAL,observation TEXT NOT NULL)''')
+    def get(self,id):
+        row=self.r.db.execute('SELECT * FROM non1_knowledge_bindings WHERE id=?',(id,)).fetchone()
+        check(row is not None,'KNOWLEDGE_BINDING_NOT_FOUND')
+        self.spaces.get(row['space_id'])
+        return dict(row)
+    def reference(self,row,write=False):
+        space=self.spaces.get(row['space_id'])
+        if write:
+            from .access import AccessDenied
+            if not self.a.can_manage(space['department_id']):raise AccessDenied('DEPARTMENT_ACCESS_DENIED')
+        check(not space['archived'],'SPACE_ARCHIVED')
+        ref=next((x for x in self.spaces.links(row['space_id']) if x['id']==row['link_id'] and x['kind']=='object'),None)
+        check(ref is not None,'SPACE_LINK_NOT_FOUND')
+        self.spaces.validate_target(space,ref)
+        assignment=self.spaces.employee(ref['employee_id'],space['department_id'])
+        return ref,assignment['account']
+
+
+def install(router,state,actor,reader,client):
+    @router.get('/knowledge')
+    async def listing(who=Depends(actor)):
+        async with state(who) as (r,o,a):
+            k=Knowledge(r,o,a);items=[]
+            for row in r.db.execute('SELECT k.* FROM non1_knowledge_bindings k JOIN non1_spaces s ON s.id=k.space_id ORDER BY k.name'):
+                space=r.db.execute('SELECT * FROM non1_spaces WHERE id=?',(row['space_id'],)).fetchone()
+                if a.allows(space['department_id']):items.append(dict(row,can_manage=a.can_manage(space['department_id']),space_name=space['name']))
+            return dict(items=items)
+
+    async def save(value,who,id=None):
+        async with state(who) as (r,o,a):
+            k=Knowledge(r,o,a)
+            if id:
+                old=k.get(id)
+                check(old['version']==value.expected_version,'KNOWLEDGE_VERSION_CONFLICT')
+                check(old['space_id']==value.space_id,'KNOWLEDGE_SPACE_IMMUTABLE')
+            else:check(value.expected_version==0,'KNOWLEDGE_VERSION_CONFLICT')
+            space=k.spaces.get(value.space_id)
+            from .access import AccessDenied
+            if not a.can_manage(space['department_id']):raise AccessDenied('DEPARTMENT_ACCESS_DENIED')
+            if value.enabled:k.reference(value.model_dump(),True)
+            id=id or 'knowledge-'+uuid4().hex
+            with r.db:
+                r.db.execute('INSERT INTO non1_knowledge_bindings VALUES (?,?,?,?,?,?,?,NULL,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,link_id=excluded.link_id,source_id=excluded.source_id,version=excluded.version,enabled=excluded.enabled,observed_at=NULL,observation=excluded.observation',
+                    (id,value.name,value.space_id,value.link_id,value.source_id,value.expected_version+1,value.enabled,'not_observed'))
+                o.audit(who,'knowledge.configured',id,value.model_dump())
+            return k.get(id)
+
+    @router.post('/knowledge')
+    async def create(value:Binding,who=Depends(actor)):return await save(value,who)
+    @router.put('/knowledge/{id}')
+    async def update(id:str,value:Binding,who=Depends(actor)):return await save(value,who,id)
+
+    @router.post('/knowledge/{id}/search')
+    async def search(id:str,value:Search,who=Depends(reader)):
+        async with state(who) as (r,o,a):
+            k=Knowledge(r,o,a);row=k.get(id);check(row['enabled'],'KNOWLEDGE_BINDING_DISABLED');ref,account=k.reference(row)
+        c=client(account)
+        try:
+            capabilities=await c.knowledge_capabilities()
+            result=await c.search_knowledge(value.query,limit=20)
+            check(result.get('contract')=='dios.knowledge/v1' and isinstance(result.get('items'),list),'KNOWLEDGE_CONTRACT_INVALID')
+            expected=dict(kind=ref['object_kind'],id=ref['target_id'],version=ref['object_version'])
+            items=[x for x in result['items'] if x.get('source_id')==row['source_id'] and x.get('object_ref')==expected]
+            await c.object_version(ref['object_kind'],ref['target_id'],ref['object_version'])
+            observation='matched' if items else 'no_match_in_provider_results'
+            payload=dict(items=items,provider=result.get('provider'),capabilities=capabilities,provider_limit=20)
+        except (WorkloadError,TimeoutError,OSError) as exc:
+            observation='unavailable';payload=dict(items=[],reason=getattr(exc,'code','SERVICE_UNAVAILABLE'))
+        # Re-resolve application identity, grants and binding after the remote read.
+        async with state(who) as (r,o,a):
+            k=Knowledge(r,o,a);current=k.get(id);check(current['enabled'] and current['version']==row['version'],'KNOWLEDGE_VIEW_CHANGED')
+            now_ref,now_account=k.reference(current);check(now_ref==ref and now_account==account,'KNOWLEDGE_VIEW_CHANGED')
+            now=time.time()
+            with r.db:r.db.execute('UPDATE non1_knowledge_bindings SET observed_at=?,observation=? WHERE id=?',(now,observation,id))
+            return dict(state=observation,observed_at=now,**payload)

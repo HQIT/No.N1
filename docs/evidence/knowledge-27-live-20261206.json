@@ -1,0 +1,19 @@
+{
+  "result": "PASS",
+  "checks": [
+    "real-dios-search-with-scoped-reader",
+    "cross-department-list-and-search-denied",
+    "disabled-binding-denies-new-search",
+    "restored-binding-reads-current-source"
+  ],
+  "source": "non1-example27",
+  "provider": "object-read-through-v1",
+  "observed_at": 1796523657.3611538,
+  "browser": [
+    "real OIDC login",
+    "query and source citation",
+    "edit/save",
+    "no-match",
+    "658px drawer"
+  ]
+}
