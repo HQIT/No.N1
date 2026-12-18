@@ -6,11 +6,57 @@
 
 [岗位与权限](docs/design/job-role-mapping-10.md) · [人工介入接口](docs/design/human-intervention-15.md) · [工作与成果 API](docs/design/work-api-14.md) · [岗位、模板与员工](docs/design/jobs-templates-employees.md) · [员工生命周期与批量创建](docs/design/employee-lifecycle.md) · [企业初始化](docs/design/enterprise-initialization.md) · [组织与员工](docs/design/non1-management-36-37.md) · [部门权限](docs/design/department-access.md) · [标准互联与集成](docs/design/enterprise-directory-integration.md) · [部署](applications/workforce-registry/README.md) · [WBS 与开发计划](https://github.com/HQIT/No.N1/issues/1)
 
-## 近期能力接入
+## 能做什么
 
-[#28 授权复用评估](docs/design/access-service-compatibility-28.md) 已形成兼容性结论：现有服务可复用，接入需补齐组来源、授权更新和审计契约。首批保持现有权限，下一步接 [#26 工作空间与资料](https://github.com/HQIT/No.N1/issues/26)、[#27 知识来源与成果引用](https://github.com/HQIT/No.N1/issues/27)。工作空间和知识来源检索页面已开放；[范围、复用依据与菜单安排](docs/planning/capability-integration-plan.md)。
+组织与权限、岗位与数字员工、工作与成果、工作空间、知识库组成企业数字员工中台。共享资料支持上传、历史版本、归档与回收站恢复；外部资料保留来源系统与维护入口。员工检索的出处随工作轮次保存，始终关联原资料版本。
 
-业务人工介入入口由客户应用提供，工作详情保留状态与记录，主导航已撤下独立审批占位。Studio 独立用途待明确，暂保留占位；岗位和员工配置继续使用现有入口。
+## 架构与模块划分
+
+```mermaid
+flowchart TB
+ C[客户应用：业务界面、资料与人工流程] --> N
+ subgraph N[No.N+1 · 独立应用与数据库]
+   O[组织 / 成员 / 用户组权限]
+   E[岗位 / 模板 / 数字员工]
+   W[工作 / 历史 / 成果]
+   K[工作空间 / 知识库 / 资料生命周期]
+   O --> E
+   E --> W
+   K --> W
+ end
+ ID[统一 IdP：账号与登录] --> N
+ DIR[标准 SCIM 目录] --> O
+ N -->|公开 API / SDK| D
+ subgraph D[DiOS · 通用能力底座]
+   R[执行 / 恢复 / 证据]
+   G[E2AG 执行授权]
+   Q[知识 Provider / 来源 / 受控检索]
+   B[版本对象 / 标准存储适配]
+   R --> G
+   Q --> B
+ end
+ R --> H[可替换 Agentic Harness 与工具]
+ B --> S[支持 S3 协议的存储系统]
+ D --> I[Infrastructure · Linux / 容器 / K8s / 硬件]
+```
+
+No.N+1 与 DiOS 分别建库、部署和发布，通过版本化 API/SDK 互联。客户流程与业务资料在上层应用；组织、岗位、员工、工作及资料生命周期在 No.N+1；执行、授权与通用知识能力在 DiOS。解析、embedding、recall 等能力归属 DiOS，具体实现以 Provider 声明为准，当前接通字面检索和临时 FTS5 检索。
+
+```mermaid
+flowchart LR
+ F[上传企业共享资料] --> V[不可变资料版本]
+ X[引用外部资料] --> V
+ X --> M[来源系统维护]
+ V --> L[打开 / 下载 / 历史 / 归档恢复]
+ V -. 待接线 .-> J[手动建立索引与真实任务状态]
+ J -. 算法确认后 .-> P[DiOS 处理与发布]
+ P --> Q[受控检索]
+ Q --> W[员工工作与固定版本出处]
+```
+
+实线表示已具备的资料与检索能力，虚线表示待接线的处理链路。上传成功与可检索分别判断。DiOS 当前默认实现按需读取文本，FTS5 实现的索引仅存在于单次查询；持久索引、embedding 和语义检索尚待选型。[能力盘点与索引方案](docs/design/knowledge-index-proposal-32.md) · [分层设计](docs/design/knowledge-layering.md)。
+
+外部授权服务适配继续在 #26 跟踪。业务人工介入由客户应用提供入口，工作详情保留状态与记录；Studio 用途待明确，保持未开放。[WBS 与范围](https://github.com/HQIT/No.N1/issues/1)
 
 ## 从企业开始
 
@@ -120,20 +166,6 @@ flowchart LR
 
 页面、API、工作列表和统计采用同一授权范围。直接访问外部门员工或成果地址也会被拒绝；部门关系不自动扩大执行权限。
 
-## 架构
-
-```mermaid
-flowchart TB
- A[客户应用系统] --> N[No.N+1 数字员工服务平台]
- N -->|版本化 API / Python SDK| D[DiOS Agent OS]
- D --> I[Infrastructure · Linux / 容器 / K8s]
- D --> H[Agentic Harness 与工具]
- N --> S[平台数据库 · 组织 / 员工 / 工作项]
- D --> E[E2AG · 准入 / 执行 / 工具 / 结果授权]
-```
-
-No.N+1 与 DiOS 分别建库、部署和发布。组织、岗位、人员及工作项属于 No.N+1；执行租约、尝试、会话、工具授权和产物属于 DiOS。客户专属流程在上层应用实现，工作流引擎通过外部接口对接。No.N+1 独立维护应用定义，DiOS SDK/API 保持版本兼容。[仓库与契约边界](docs/migration/repository-split.md) · [工作与成果的职责、状态及实现范围](docs/design/workitem-14-boundary.md)
-
 ## 开始使用
 
 主题通过紧凑图标切换浅色、深色和跟随系统；语言通过“自动 / 中 / EN”切换。默认随系统主题和浏览器语言，支持键盘方向键、悬停说明与偏好保留。
@@ -168,7 +200,7 @@ npm run build
 
 ### 工作空间
 
-工作空间按部门组织资料引用、数字员工、工作及成果，支持创建、编辑、归档和恢复。空间抽屉可直接查看已关联工作的多轮成果；工作详情可反查空间。资料通过 DiOS 公开 SDK 按固定版本读取并校验，空间权限与来源权限同时生效。[接口与分层](docs/design/workspaces-26.md)。知识来源检索由 #27 接续，记忆不在首批范围。
+工作空间按部门组织资料引用、数字员工、工作及成果，支持创建、编辑、归档和恢复。空间抽屉可直接查看已关联工作的多轮成果；工作详情可反查空间。资料通过 DiOS 公开 SDK 按固定版本读取并校验，空间权限与来源权限同时生效。[接口与分层](docs/design/workspaces-26.md)。知识来源检索与成果出处已接通，记忆不在首批范围。
 
 体验入口：工作空间中的“示例 · 资料核验空间”关联示例员工、输入资料和已完成工作，可下载真实 Worker 成果；岗位、模板、成员与权限页面提供对应示例。[示例说明](examples/workspaces/README.md)。
 
@@ -177,7 +209,7 @@ npm run build
 知识库管理员工可参考的资料。打开“示例 · 输入边界知识”，搜索“空列表”查看内容和出处；工作空间和工作详情支持就地检索。打开工作“示例 · 员工检索与出处核验”，可查看已完成成果及员工工具的检索出处，按轮次保留版本和位置。来源撤权后隐藏受限详情。[使用方法与接口](docs/design/knowledge-27.md)。
 ### 企业资料与知识库
 
-企业共享资料在 No.N+1 管理，客户业务资料保留来源应用的维护权；解析、embedding 与 recall 等通用能力由 DiOS 提供。现有来源检索和成果出处见 #27；上传、版本与归档按 [#32](https://github.com/HQIT/No.N1/issues/32) 推进，能力和实现状态见 [分层设计](docs/design/knowledge-layering.md)。
+企业共享资料在 No.N+1 管理，客户业务资料保留来源应用的维护权；解析、embedding 与 recall 等通用能力由 DiOS 承载。上传、版本、归档与外部维护入口已交付；手动索引与状态接线仍在 [#32](https://github.com/HQIT/No.N1/issues/32) 中规划，具体实现状态见 [能力盘点](docs/design/knowledge-index-proposal-32.md)。
 
 知识库现支持通过“添加资料”上传文件、选择空间和使用员工，打开原文或下载；已上传文件与可检索来源分别显示，当前上限 1 MiB。[上传使用与接口](docs/design/document-upload-32.md)。
 
