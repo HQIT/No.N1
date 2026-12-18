@@ -15,7 +15,7 @@ SUITES = {
     "workforce-registry": {
         "module": "dios_workforce.registry",
         "distribution": "dios-workforce-registry",
-        "tests": ["test_registry", "test_organization_setup", "test_employee_preparation", "test_memberships", "test_organization_lifecycle", "test_directory",
+        "tests": ["test_registry", "test_organization_setup", "test_job_assignment", "test_employee_preparation", "test_memberships", "test_organization_lifecycle", "test_directory",
                   "test_oidc_login", "test_oidc_renewal", "test_workitems", "test_rework",
                   "test_groups", "test_interventions", "test_compensations", "test_work_api", "test_intervention_api", "test_authorization", "test_spaces", "test_knowledge"],
     },
