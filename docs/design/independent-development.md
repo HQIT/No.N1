@@ -26,18 +26,16 @@ No.N+1 的标准服务入口和应用测试只需要本仓库、已安装的应�
 
 | 入口 | 当前独立覆盖 | 外部依赖的验证方式 |
 | --- | --- | --- |
-| workforce registry | 注册表、企业初始化、SCIM 组织导入、OIDC 登录与续期 | SDK 契约测试替身、标准协议测试源 |
+| workforce registry | 注册表、组织与兼任、岗位和模板、员工草稿与批量创建、SCIM 组织导入、OIDC 登录与续期 | SDK 契约测试替身、标准协议测试源 |
 | directory bridge | 映射、来源校验、同步日志、退避与重试 | 本地 SCIM HTTP 测试源、管理接口测试替身 |
 
 默认 `No.N1 application contracts` CI 使用这两个入口，不安装 DiOS 后端，也不配置 `DIOS_SOURCE`。`dios-sdk` 仍按锁定修订安装；CI 仅下载锁定版本的公开 JSON Schema，校验 L1 及其引用结构，不检出 DiOS 后端源码。
 
 ## E2AG 与联合验证
 
-业务测试留在 No.N+1，依赖 DiOS 内部状态的白盒联合测试已迁入 [DiOS integrations/non1](https://github.com/HQIT/DiOS/tree/test/non1-joint-ownership/integrations/non1)。No.N+1 不再保留 `DIOS_SOURCE` 联合启动脚本或检出 DiOS 后端的工作流。
+No.N+1 独立验证组织、员工和工作规则。DiOS 独立验证主体、运行、工具授权及结果访问。两侧通过公开 API/SDK 对接。应用测试替身只能证明应用行为，执行拦截以 DiOS 实际返回和执行记录为准。
 
-DiOS 仓库提供 `scripts/qualify_non1_joint.py` 和手动联合工作流，使用已安装的 No.N+1 应用包，验证真实准入、隔离、撤权、成果接受及恢复。应用测试的通过结果仅证明应用行为，E2AG 生效使用 DiOS 联合证据。双方通过公共 API/SDK 的独立进程联验另行记录。
-
-140 个原测试方法已逐一映射并核验内容：No.N+1 保留 75 个，DiOS 承接 65 个；原容器检查入口与 DiOS 主体更新测试也保留。不同仓库分别维护相应测试，不以减少覆盖完成迁移。[覆盖映射](https://github.com/HQIT/DiOS/blob/test/non1-joint-ownership/integrations/non1/coverage-map.json)。
+[DiOS #65](https://github.com/HQIT/DiOS/pull/65) 中的 [原始映射](https://github.com/HQIT/DiOS/blob/faf0c7fb5fe6741f12dc4fa85a29c3614d18af0f/integrations/non1/coverage-map.json) 用于追溯拆库前的 140 项测试。原来留在应用的 75 项之外，另有 18 项归入上述独立入口，覆盖组织生命周期、兼任、员工准备、岗位分配和批量创建。剩余 47 项保留在联合验证归档中，按受影响的接口选跑。归档使用隔离夹具，不进入任一产品的默认依赖。[DiOS #70](https://github.com/HQIT/DiOS/pull/70) 单独验证 Worker 明确拒绝后未执行工具且无成功证据。
 
 当前开发实例已切换为 No.N+1 API、DiOS API、DiOS Worker 三个独立 systemd 用户服务，沿用原配置、状态目录和端口。No.N+1 业务库与原运行历史保持一致；公开 SDK 提交、独立 Worker 执行、产物读取和幂等重放通过。使用已登记的确定性输入，没有模型调用。
 
