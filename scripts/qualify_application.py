@@ -15,7 +15,9 @@ SUITES = {
     "workforce-registry": {
         "module": "dios_workforce.registry",
         "distribution": "dios-workforce-registry",
-        "tests": ["test_registry", "test_organization_setup", "test_directory",
+        "tests": ["test_registry", "test_organization_setup", "test_organization_lifecycle",
+                  "test_memberships", "test_employee_preparation", "test_job_assignment",
+                  "test_employee_batch", "test_directory",
                   "test_oidc_login", "test_oidc_renewal", "test_workitems", "test_rework",
                   "test_groups", "test_interventions", "test_compensations", "test_work_api", "test_intervention_api", "test_authorization", "test_spaces", "test_knowledge"],
     },
@@ -92,7 +94,7 @@ def main(application):
                        "dependencies": "installed packages and public SDK; backend imports rejected",
                        "external_services": "contract test doubles and local synthetic services"},
         "not_qualified": ["DiOS Worker/E2AG execution enforcement", "live enterprise directory/IdP",
-                          "DiOS-owned joint cases; HQIT/DiOS scripts/qualify_non1_joint.py"],
+                          "Cross-system qualification (HQIT/DiOS#65 archive)"],
     }
     (output / "result.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({key: report[key] for key in ("result", "suite", "tests_run", "skipped", "duration_seconds")}))
