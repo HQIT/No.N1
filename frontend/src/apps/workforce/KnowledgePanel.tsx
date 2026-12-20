@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react';
 import DocumentUpload,{type VersionTarget} from './DocumentUpload';
+import DocumentIndex from './DocumentIndex';
 import DocumentVersions from './DocumentVersions';
 import type {Employee} from './EmployeePanel';
 import Drawer from '../../components/Drawer';
@@ -35,6 +36,14 @@ export default function KnowledgePanel({api,en,refreshSignal,employees}:{api:Api
  {tab==='source'&&<section>{selected.external?<><dl><dt>{t('来源系统','Source system')}</dt><dd>{selected.external.system}</dd><dt>{t('原资料编号 / 版本','Source document / revision')}</dt><dd>{selected.external.record_id} · {selected.external.revision}</dd></dl>{selected.external.maintenance_url&&<a href={selected.external.maintenance_url} target="_blank" rel="noopener noreferrer">{t('前往来源系统维护','Manage in source system')} ↗</a>}</>:<p className="wb-muted">{t('尚未配置来源信息','Source details not configured')}</p>}
  {selected.can_manage&&selected.lifecycle==='active'&&<form className="non1-form" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void perform(async()=>{const saved=await api<Source>('/knowledge/'+selected.id+'/external-source',{system:f.get('system'),record_id:f.get('record_id'),revision:f.get('revision'),maintenance_url:f.get('maintenance_url'),expected_version:selected.version},'PUT');setSelected({...selected,...saved});});}}><fieldset disabled={busy}><label>{t('来源系统','Source system')}<input name="system" required maxLength={120} defaultValue={selected.external?.system}/></label><label>{t('原资料编号','Source document ID')}<input name="record_id" required maxLength={200} defaultValue={selected.external?.record_id}/></label><label>{t('引用的来源版本','Referenced source revision')}<input name="revision" required maxLength={120} defaultValue={selected.external?.revision}/></label><label>{t('来源维护页面','Source maintenance page')}<input name="maintenance_url" type="url" maxLength={2048} defaultValue={selected.external?.maintenance_url}/></label></fieldset><button className="wb-primary" disabled={busy}>{t('保存来源信息','Save source details')}</button></form>}</section>}
  {tab==='versions'&&<DocumentVersions api={api} id={selected.id} spaceId={selected.space_id} active={selected.lifecycle==='active'} en={en}/> }
+ {tab==='content'&&selected.owned&&selected.enabled===1&&selected.can_manage&&selected.lifecycle==='active'&&
+   <DocumentIndex key={selected.link_id+':'+selected.version} api={api} id={selected.id} version={selected.version} en={en}
+     onReady={source=>{
+       if(selected.source_id===source)return;
+       const update=(s:Source)=>s.link_id===selected.link_id&&s.version===selected.version?{...s,source_id:source}:s;
+       setSelected(s=>s?update(s):s);
+       setItems(list=>list.map(update));
+     }}/>}
  {tab==='content'&&<section aria-live="polite" className="kb-preview">{preview.state==='loading'?<p>{t('正在读取资料…','Loading document…')}</p>:preview.state==='ready'?<pre>{preview.text}</pre>:<p>{preview.state==='disabled'?t('资料已停用','Document disabled'):preview.state==='download'?t('此格式请下载查看','Download to view this format'):t('资料暂不可读取','Document unavailable')}</p>}{['ready','download'].includes(preview.state)&&<button disabled={busy} onClick={()=>void download()}>{t('下载原文件','Download original')}</button>}</section>}
  {tab==='search'&&!selected.enabled&&<p>{t('资料已停用','Document disabled')}</p>}
  {tab==='search'&&!!selected.enabled&&<form className="non1-form" onSubmit={e=>{e.preventDefault();const query=new FormData(e.currentTarget).get('query');setResult(null);void perform(async()=>setResult(await api<Result>('/knowledge/'+selected.id+'/search',{query})));}}><label>{t('检索资料','Search documents')}<input name="query" required maxLength={1000}/></label><button className="wb-primary" disabled={busy}>{t('检索','Search')}</button></form>}
