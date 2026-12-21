@@ -254,6 +254,9 @@ def install(router,state,actor,reader,client):
                 async with state(who) as (r,o,a):
                     check(target['target']['object_ref']==requested and target['target']['source_id']==row['source_id'] and
                           knowledge_index.published(r,row['link_id'],account,target),'KNOWLEDGE_NOT_INDEXED')
+            if managed and 'search.scoped' in capabilities['operations']:
+                # The employee tool performs the actual read inside its authorized run.
+                return dict(state='employee_only',items=[],observed_at=time.time(),provider=capabilities.get('provider'))
             result=await c.search_knowledge(value.query,limit=20)
             if managed:
                 check(target==await c.knowledge_index_target(requested),'KNOWLEDGE_VIEW_CHANGED')

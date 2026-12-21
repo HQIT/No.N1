@@ -1,4 +1,5 @@
 """Persist verified Runtime retrieval references by work round; no content cache."""
+import hashlib
 import json,time
 from fastapi import Depends
 from .work_api import Board,Strict
@@ -8,6 +9,21 @@ from dios_sdk import WorkloadError
 
 class Refresh(Strict):
     pass
+
+async def excerpts(client, payload):
+    obj = payload['object_ref']
+    raw = await client.download_object(obj['kind'], obj['id'], obj['version'])
+    check('sha256:'+hashlib.sha256(raw).hexdigest() == payload['snapshot_id']
+          == payload['descriptor']['digest'], 'KNOWLEDGE_SNAPSHOT_CHANGED')
+    text = raw.decode('utf-8')
+    result = []
+    for pos in payload['selectors']:
+        start, end = pos.get('start'), pos.get('end')
+        check(pos.get('type') == 'TextPositionSelector' and type(start) is int and type(end) is int
+              and 0 <= start < end <= len(text), 'KNOWLEDGE_LOCATION_INVALID')
+        result.append(text[start:end])
+    return result
+
 
 def table(r):
     r.db.execute('''CREATE TABLE IF NOT EXISTS non1_work_citations (
@@ -45,7 +61,11 @@ def install(router,state,actor,client):
                 if not isinstance(block,dict) or block.get('type')!='text':continue
                 try:document=json.loads(block['text'])
                 except (ValueError,KeyError):continue
-                if not isinstance(document,dict) or document.get('contract')!='dios.knowledge/v1':continue
+                if not isinstance(document,dict) or document.get('contract') not in ('dios.knowledge/v1','dios.knowledge/v2'):continue
+                indexed = document['contract']=='dios.knowledge/v2'
+                if indexed:
+                    check(document.get('receipt_id')==call['id'] and document.get('read_mode') in ('direct','indexed'),
+                          'KNOWLEDGE_RESULT_INVALID')
                 check(isinstance(document.get('items'),list),'KNOWLEDGE_RESULT_INVALID')
                 for item in document.get('items',[]):
                     check(isinstance(item,dict) and all(key in item for key in ('source_id','source_revision','object_ref','provenance','descriptor')),'KNOWLEDGE_RESULT_INVALID')
@@ -53,6 +73,20 @@ def install(router,state,actor,client):
                     if not matched:continue
                     binding,ref=matched
                     payload=dict(source_id=item['source_id'],source_revision=item['source_revision'],object_ref=item['object_ref'],provenance=item['provenance'],descriptor=item['descriptor'],run_id=row['run_id'],attempt_id=detail['attempt_id'],session_id=detail['session_id'],result_object_ref=result_ref,employee_id=row['employee'])
+                    if indexed:
+                        passages=item.get('passages')
+                        check(isinstance(passages,list) and 0<len(passages)<=20 and
+                              all(isinstance(p,dict) and isinstance(p.get('selector'),dict) for p in passages)
+                              and isinstance(item.get('descriptor'),dict) and item['descriptor'].get('digest'),
+                              'KNOWLEDGE_RESULT_INVALID')
+                        if document['read_mode']=='indexed':
+                            check(item.get('generation_id') and isinstance(detail.get('arguments'),dict)
+                                  and any(all(s.get(k)==item[k] for k in ('source_id','source_revision','object_ref','generation_id'))
+                                          for s in detail['arguments'].get('sources',[]) if isinstance(s,dict)), 'KNOWLEDGE_RESULT_INVALID')
+                            payload['generation_id']=item['generation_id']
+                        payload.update(snapshot_id=item.get('snapshot_id'),selectors=[
+                            {key:p['selector'].get(key) for key in ('type','start','end')} for p in passages])
+                        check(await excerpts(c,payload)==[p.get('text') for p in passages], 'KNOWLEDGE_RESULT_INVALID')
                     pending.append((call['id'],binding['id'],payload))
         async with state(who) as (r,o,a):
             current=Board(r,o,a).get(work_id,True);check(current['version']==row['version'] and current['run_id']==row['run_id'],'WORK_ITEM_VERSION_CONFLICT')
@@ -85,6 +119,8 @@ def install(router,state,actor,client):
                     check(binding['enabled'],'KNOWLEDGE_BINDING_DISABLED');check(ref['employee_id']==payload['employee_id'],'CITATION_EMPLOYEE_CHANGED');check(payload['object_ref']==dict(kind=ref['object_kind'],id=ref['target_id'],version=ref['object_version']),'CITATION_REFERENCE_CHANGED')
                     c=client(account);source=await c.knowledge_source(payload['source_id'])
                     obj=payload['object_ref'];await c.object_version(obj['kind'],obj['id'],obj['version'])
+                    if 'selectors' in payload:
+                        payload['excerpts']=await excerpts(c,payload)
                     snapshots.append((dict(binding),dict(ref),account))
                     state_value='available' if source['revision']==payload['source_revision'] and source['object_ref']==obj else 'source_updated'
                 except Exception as exc:

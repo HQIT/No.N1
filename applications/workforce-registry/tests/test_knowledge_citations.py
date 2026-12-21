@@ -27,6 +27,32 @@ class CitationTests(unittest.IsolatedAsyncioTestCase):
         self.runtime.tools=calls;self.runtime.tool=detail;self.runtime.download_object=blob;self.runtime.knowledge_source=source
         return '/work-items/'+self.row['id']+'/knowledge'
 
+    async def test_indexed_receipt_rechecks_original_and_rejects_wrong_generation(self):
+        import hashlib
+        url=await self.setup_receipt()
+        raw="🔎 手册\n周三归档".encode()
+        sha="sha256:"+hashlib.sha256(raw).hexdigest()
+        position=dict(type="TextPositionSelector",start=5,end=9)
+        self.item.update(snapshot_id=sha,descriptor=dict(digest=sha),generation_id="g1",
+                         passages=[dict(text="周三归档",selector=position)])
+        self.call["arguments"]=dict(sources=[dict(self.item)])
+        async def blob(kind,id,version):
+            if kind=="file":return raw
+            doc=dict(contract="dios.knowledge/v2",receipt_id="call1",read_mode="indexed",items=[self.item])
+            return json.dumps(dict(content=[dict(type="text",text=json.dumps(doc))])).encode()
+        self.runtime.download_object=blob
+        self.item['generation_id']='other'
+        await self.req('POST',url+'/refresh',{},status=409)
+        self.item['generation_id']='g1'
+        position['start']=4
+        await self.req('POST',url+'/refresh',{},status=409)
+        position['start']=5
+        await self.req('POST',url+'/refresh',{})
+        item=(await self.req('GET',url))['items'][0]
+        self.assertEqual(item['excerpts'],['周三归档'])
+        self.denied=True
+        self.assertNotIn('excerpts',(await self.req('GET',url))['items'][0])
+
     async def test_persist_idempotency_and_current_access(self):
         url=await self.setup_receipt()
         for _ in range(2):self.assertEqual((await self.req('POST',url+'/refresh',{}))['recorded'],1)

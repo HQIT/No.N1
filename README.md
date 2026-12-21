@@ -40,7 +40,7 @@ flowchart TB
  D --> I[Infrastructure · Linux / 容器 / K8s / 硬件]
 ```
 
-No.N+1 与 DiOS 分别建库、部署和发布，通过版本化 API/SDK 互联。客户流程与业务资料在上层应用；组织、岗位、员工、工作及资料生命周期在 No.N+1；执行、授权与通用知识能力在 DiOS。解析、embedding、recall 等能力归属 DiOS，具体实现以 Provider 声明为准，当前接通字面检索和临时 FTS5 检索。
+No.N+1 与 DiOS 分别建库、部署和发布，通过版本化 API/SDK 互联。客户流程与业务资料在上层应用；组织、岗位、员工、工作及资料生命周期在 No.N+1；执行、授权与通用知识能力在 DiOS。DiOS 通过受管接口提供知识能力，知识中台负责可替换的索引与检索实现。
 
 ```mermaid
 flowchart LR
@@ -50,12 +50,13 @@ flowchart LR
  V --> L[打开 / 下载 / 历史 / 归档恢复]
  F --> J[手动建索引 / 状态 / 重试]
  J --> P[DiOS 受管任务与条件发布]
- P -. 待选型 .-> I[持久索引 Provider]
+ P --> I[可选持久索引 Provider]
+ I --> Q
  P --> Q[受控检索]
  Q --> W[员工工作与固定版本出处]
 ```
 
-管理者从自有资料的内容抽屉手动发起、刷新或重试。缺少索引服务时保留上传与原件访问。上传成功与可检索分别判断。DiOS 当前默认实现按需读取文本，FTS5 实现的索引仅存在于单次查询；持久索引、embedding 和语义检索尚待选型。[能力盘点与索引方案](docs/design/knowledge-index-proposal-32.md) · [分层设计](docs/design/knowledge-layering.md)。
+管理者从自有资料的内容抽屉手动发起、刷新或重试。缺少索引服务时保留上传与原件访问。上传成功与可检索分别判断。DiOS 默认按需读取文本。启用持久索引时，管理员须先在 DiOS 登记对应版本的可用来源。发布回执与当前有效代次一致后，数字员工可在授权工作中检索。工作详情按轮次展示出处，读取时重新核对访问权限和原文摘要。[能力盘点与索引方案](docs/design/knowledge-index-proposal-32.md) · [分层设计](docs/design/knowledge-layering.md)。
 
 外部授权服务适配继续在 #26 跟踪。业务人工介入由客户应用提供入口，工作详情保留状态与记录；Studio 用途待明确，保持未开放。[WBS 与范围](https://github.com/HQIT/No.N1/issues/1)
 

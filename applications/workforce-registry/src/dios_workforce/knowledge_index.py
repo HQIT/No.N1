@@ -128,7 +128,7 @@ def install(router, state, actor, client, Knowledge):
                                      (encoded(status), live['request_key']))
                     last = status
             active = current and not error and current.get('active_generation_id')
-            if active and 'search' in caps['operations']:
+            if active and {'search','search.scoped'}.intersection(caps['operations']):
                 source = current['target']['source_id']
                 ready = published(r, link, account, current)
                 if ready and not source_id:
