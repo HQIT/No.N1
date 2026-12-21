@@ -48,13 +48,14 @@ flowchart LR
  X[引用外部资料] --> V
  X --> M[来源系统维护]
  V --> L[打开 / 下载 / 历史 / 归档恢复]
- V -. 待接线 .-> J[手动建立索引与真实任务状态]
- J -. 算法确认后 .-> P[DiOS 处理与发布]
+ F --> J[手动建索引 / 状态 / 重试]
+ J --> P[DiOS 受管任务与条件发布]
+ P -. 待选型 .-> I[持久索引 Provider]
  P --> Q[受控检索]
  Q --> W[员工工作与固定版本出处]
 ```
 
-实线表示已具备的资料与检索能力，虚线表示待接线的处理链路。上传成功与可检索分别判断。DiOS 当前默认实现按需读取文本，FTS5 实现的索引仅存在于单次查询；持久索引、embedding 和语义检索尚待选型。[能力盘点与索引方案](docs/design/knowledge-index-proposal-32.md) · [分层设计](docs/design/knowledge-layering.md)。
+管理者从自有资料的内容抽屉手动发起、刷新或重试。缺少索引服务时保留上传与原件访问。上传成功与可检索分别判断。DiOS 当前默认实现按需读取文本，FTS5 实现的索引仅存在于单次查询；持久索引、embedding 和语义检索尚待选型。[能力盘点与索引方案](docs/design/knowledge-index-proposal-32.md) · [分层设计](docs/design/knowledge-layering.md)。
 
 外部授权服务适配继续在 #26 跟踪。业务人工介入由客户应用提供入口，工作详情保留状态与记录；Studio 用途待明确，保持未开放。[WBS 与范围](https://github.com/HQIT/No.N1/issues/1)
 
@@ -209,7 +210,7 @@ npm run build
 知识库管理员工可参考的资料。打开“示例 · 输入边界知识”，搜索“空列表”查看内容和出处；工作空间和工作详情支持就地检索。打开工作“示例 · 员工检索与出处核验”，可查看已完成成果及员工工具的检索出处，按轮次保留版本和位置。来源撤权后隐藏受限详情。[使用方法与接口](docs/design/knowledge-27.md)。
 ### 企业资料与知识库
 
-企业共享资料在 No.N+1 管理，客户业务资料保留来源应用的维护权；解析、embedding 与 recall 等通用能力由 DiOS 承载。上传、版本、归档与外部维护入口已交付；手动索引与状态接线仍在 [#32](https://github.com/HQIT/No.N1/issues/32) 中规划，具体实现状态见 [能力盘点](docs/design/knowledge-index-proposal-32.md)。
+企业共享资料在 No.N+1 管理，客户业务资料保留来源应用的维护权；解析、embedding 与 recall 等通用能力由 DiOS 承载。上传、版本、归档与外部维护入口已交付；[#32](https://github.com/HQIT/No.N1/issues/32) 已提供按能力开放的手动索引入口，持久化处理等待选型，具体实现状态见 [能力盘点](docs/design/knowledge-index-proposal-32.md)。
 
 知识库现支持通过“添加资料”上传文件、选择空间和使用员工，打开原文或下载；已上传文件与可检索来源分别显示，当前上限 1 MiB。[上传使用与接口](docs/design/document-upload-32.md)。
 

@@ -92,6 +92,9 @@ class Knowledge:
 
 
 def install(router,state,actor,reader,client):
+    from . import knowledge_index
+    knowledge_index.install(router,state,actor,client,Knowledge)
+
     @router.post('/knowledge/uploads')
     async def upload(value:Upload,who=Depends(actor)):
         try:data=base64.b64decode(value.content_base64,validate=True)
@@ -240,10 +243,20 @@ def install(router,state,actor,reader,client):
     async def search(id:str,value:Search,who=Depends(reader)):
         async with state(who) as (r,o,a):
             k=Knowledge(r,o,a);row=k.get(id);check(row['enabled'],'KNOWLEDGE_BINDING_DISABLED');check(bool(row['source_id']),'KNOWLEDGE_NOT_INDEXED');ref,account=k.reference(row)
+            managed=row['owned'] and knowledge_index.latest(r,row['link_id']) is not None
         c=client(account)
         try:
             capabilities=await c.knowledge_capabilities()
+            if managed:
+                check('index.status' in capabilities['operations'],'KNOWLEDGE_NOT_INDEXED')
+                requested=dict(kind=ref['object_kind'],id=ref['target_id'],version=ref['object_version'])
+                target=await c.knowledge_index_target(requested)
+                async with state(who) as (r,o,a):
+                    check(target['target']['object_ref']==requested and target['target']['source_id']==row['source_id'] and
+                          knowledge_index.published(r,row['link_id'],account,target),'KNOWLEDGE_NOT_INDEXED')
             result=await c.search_knowledge(value.query,limit=20)
+            if managed:
+                check(target==await c.knowledge_index_target(requested),'KNOWLEDGE_VIEW_CHANGED')
             check(result.get('contract')=='dios.knowledge/v1' and isinstance(result.get('items'),list),'KNOWLEDGE_CONTRACT_INVALID')
             expected=dict(kind=ref['object_kind'],id=ref['target_id'],version=ref['object_version'])
             items=[x for x in result['items'] if x.get('source_id')==row['source_id'] and x.get('object_ref')==expected]

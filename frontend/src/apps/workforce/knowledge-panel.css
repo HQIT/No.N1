@@ -13,3 +13,7 @@
 @media(max-width:480px){.kb-toolbar{padding:16px;gap:12px}.kb-toolbar label{flex-basis:100%}.kb-row{padding:16px}.kb-toolbar>span{padding:0}}
 
 .kb-preview pre{padding:16px;background:var(--wb-bg);border:1px solid var(--wb-line);border-radius:8px;font:inherit;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}.kb-preview{margin-top:20px}
+
+.kb-index,.kb-index>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.kb-index{justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--wb-line)}
+.kb-index small{color:var(--wb-muted);overflow-wrap:anywhere}

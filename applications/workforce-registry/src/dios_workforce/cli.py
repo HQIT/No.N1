@@ -30,8 +30,18 @@ class Client:
         return await asyncio.to_thread(self.sdk.object_version, kind, object_id, version)
     async def download_object(self, kind, object_id, version):
         return await asyncio.to_thread(self.sdk.download_object, kind, object_id, version)
+    async def knowledge_index_target(self, ref):
+        return await asyncio.to_thread(self.sdk.knowledge_index_target, ref)
+    async def submit_knowledge_index(self, target, *, idempotency_key):
+        return await asyncio.to_thread(self.sdk.submit_knowledge_index, target, idempotency_key=idempotency_key)
+    async def knowledge_index_status(self, operation_id):
+        return await asyncio.to_thread(self.sdk.knowledge_index_status, operation_id)
     async def knowledge_source(self, source_id): return await asyncio.to_thread(self.sdk.knowledge_source, source_id)
-    async def knowledge_capabilities(self): return await asyncio.to_thread(self.sdk.knowledge_capabilities)
+    async def knowledge_capabilities(self):
+        caps = await asyncio.to_thread(self.sdk.knowledge_capabilities)
+        if not hasattr(self.sdk, 'knowledge_index_target'):
+            return dict(caps, operations=[op for op in caps.get('operations', []) if not op.startswith('index.')])
+        return caps
     async def search_knowledge(self, query, *, limit=20): return await asyncio.to_thread(self.sdk.search_knowledge, query, limit=limit)
     async def inputs(self): return await asyncio.to_thread(self.sdk.inputs)
     async def profiles(self): return await asyncio.to_thread(self.sdk.profiles)
