@@ -3,7 +3,7 @@ export const states:Record<string,[string,string]>={draft:['待分派','Unassign
 // Only known filters reach the server; the export covers every page of the same filters.
 export function operationsPath(filters:Record<string,string>,offset?:number){
  const query=new URLSearchParams();
- for(const key of ['q','status','employee','department_id'])if(filters[key])query.set(key,filters[key]);
+ for(const key of ['q','status','employee','department_id','attention'])if(filters[key])query.set(key,filters[key]);
  if(offset)query.set('offset',String(offset));
  const path=offset===undefined?'/work-operations/export':'/work-operations';
  return path+(query.size?'?'+query:'');
