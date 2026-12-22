@@ -4,6 +4,8 @@
 
 权限与 `GET /work-items` 相同：沿用 `admin/reader` 角色及部门读取范围，汇总和明细只包含调用者可见的工作。筛选参数同为 `q/status/employee/department_id`，`offset/limit` 仅作用于明细，汇总覆盖全部筛选结果。按 `status` 筛选会同时改变各比率的分母。
 
+查询与 CSV 导出均支持可选参数 `attention=true`，用于主管复核。结果仅含有 Run 记录，且状态为 `execution_failed/takeover_pending/awaiting_human/dispatching/unknown` 或 `takeover_pending` 标记为真的工作。该条件与其他筛选叠加，先于汇总、分页和导出生效，此时 `untraced_work` 为 0；首次派发尚无 `run_id` 的工作不在其中。默认 `false`，结果与原接口一致。
+
 ## 运营页面
 
 `/governance` 展示汇总指标与分页明细，支持按标题或编号、状态、员工、部门筛选。明细列出各轮 `run_id`，并可打开对应的工作详情。费用显示为未知。

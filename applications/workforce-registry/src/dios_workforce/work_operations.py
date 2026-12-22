@@ -7,6 +7,7 @@ from fastapi.responses import Response
 from .work_api import Board
 
 COLUMNS=('id','title','status','employee','department_id','runs','completed','elapsed_seconds','taken_over','takeover_pending','cost')
+ATTENTION={'execution_failed','takeover_pending','awaiting_human','dispatching','unknown'}
 
 
 def cell(value):
@@ -24,7 +25,7 @@ def export_csv(items):
     return out.getvalue().encode('utf-8-sig')
 
 
-def summarize(b,views):
+def summarize(b,views,attention=False):
     db=b.r.db;started={};ended={};items=[];untraced=0
     for x in db.execute("""SELECT work_id,kind,details,created FROM work_events
             WHERE kind IN ('dispatched','completion_condition_met','human_decision') ORDER BY sequence"""):
@@ -35,11 +36,12 @@ def summarize(b,views):
         rounds=[json.loads(x[0]) for x in db.execute('SELECT snapshot FROM work_rounds WHERE work_id=? ORDER BY round_number',(id,))]
         runs=[dict(round_number=x['round_number'],run_id=x['run_id']) for x in rounds+[view] if x['run_id']]
         if not runs:
-            untraced+=1
+            untraced+=not attention
             continue
         traced={x['round_number'] for x in runs}
         takeovers={x['status'] for x in db.execute('SELECT round_number,status FROM work_takeovers WHERE work_id=?',(id,))
                    if x['round_number'] in traced}
+        if attention and view['status'] not in ATTENTION and 'pending' not in takeovers:continue
         completed=view['status']=='completed';start,end=started.get(id),ended.get(id)
         elapsed=end-start if completed and start is not None and end is not None and end>=start else None
         items.append(dict(id=id,title=view['specification']['title'],status=view['status'],employee=view['employee'],
@@ -57,16 +59,17 @@ def summarize(b,views):
 def install(router,state,actor):
     @router.get('/work-operations')
     async def operations(q:str=Query('',max_length=500),status:str='',employee:str='',department_id:str='',
-                         offset:int=Query(0,ge=0),limit:int=Query(50,ge=1,le=100),who=Depends(actor)):
+                         attention:bool=False,offset:int=Query(0,ge=0),limit:int=Query(50,ge=1,le=100),who=Depends(actor)):
         async with state(who) as (r,o,access):
             b=Board(r,o,access)
-            summary,items=summarize(b,b.selected(q,status,employee,department_id))
+            summary,items=summarize(b,b.selected(q,status,employee,department_id),attention)
             return dict(summary=summary,items=items[offset:offset+limit],total=len(items),offset=offset,limit=limit)
 
     @router.get('/work-operations/export')
-    async def export(q:str=Query('',max_length=500),status:str='',employee:str='',department_id:str='',who=Depends(actor)):
+    async def export(q:str=Query('',max_length=500),status:str='',employee:str='',department_id:str='',
+                     attention:bool=False,who=Depends(actor)):
         async with state(who) as (r,o,access):
             b=Board(r,o,access)
-            _,items=summarize(b,b.selected(q,status,employee,department_id))
+            _,items=summarize(b,b.selected(q,status,employee,department_id),attention)
             return Response(export_csv(items),media_type='text/csv',
                 headers={'Content-Disposition':'attachment; filename="work-operations.csv"','Cache-Control':'no-store'})
