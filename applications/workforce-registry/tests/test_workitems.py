@@ -45,6 +45,27 @@ class WorkItemTests(unittest.IsolatedAsyncioTestCase):
             await self.work.dispatch('request',self.client,expected_version=2)
         self.assertEqual(self.client.requests,[])
 
+    async def test_stale_identity_rejected_before_dispatch(self):
+        await self.prepare();before=self.work.history('request')
+        self.client.owner['actor']='actor:stale'
+        with self.assertRaisesRegex(RegistryError,'EMPLOYEE_IDENTITY_MISMATCH'):
+            await self.work.dispatch('request',self.client,expected_version=2)
+        self.assertEqual(self.work.history('request'),before)
+        self.assertEqual(self.client.requests,[])
+
+    async def test_revision_update_preserves_earlier_run_and_revision(self):
+        await self.prepare();first=await self.work.dispatch('request',self.client,expected_version=2)
+        self.registry.revise('employee','assistant',1,{'name':'新版'},expected_version=2)
+        await self.registry.publish('employee',self.client,expected_version=3)
+        await self.work.create('second','工作项','review','first-item','目标',self.reviewer)
+        self.work.bind('second','employee',expected_version=1)
+        second=await self.work.dispatch('second',self.client,expected_version=2)
+        self.assertEqual(self.work.get('request'),first)
+        self.assertEqual((first['employee_revision'],second['employee_revision']),(1,2))
+        self.assertEqual([(t['revision'],t['run_id']) for t in self.registry.history('employee')['tasks']],
+            [(1,first['run_id']),(2,second['run_id'])])
+        self.assertNotEqual(first['run_id'],second['run_id'])
+
     async def test_timeout_and_invalid_result_keep_pending_business_state(self):
         await self.prepare();value=await self.work.dispatch('request',self.client,expected_version=2)
         async def timed_out(run):raise TimeoutError()

@@ -138,5 +138,13 @@ class RegistryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.registry.history("employee")["tasks"][0]["state"],"pending")
         self.assertEqual(len(self.client.runs),0)
 
+    async def test_stale_identity_rejected_before_submission_is_recorded(self):
+        await self.registry.publish("employee",self.client,expected_version=1)
+        self.client.owner["actor"]="actor:stale"
+        with self.assertRaisesRegex(RegistryError,"EMPLOYEE_IDENTITY_MISMATCH"):
+            await self.registry.submit("employee","review","first-item","goal","key",self.client)
+        self.assertEqual(self.registry.history("employee")["tasks"],[])
+        self.assertEqual(self.client.requests,[])
+
 
 if __name__ == "__main__": unittest.main()
