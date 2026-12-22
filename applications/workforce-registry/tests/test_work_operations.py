@@ -1,6 +1,10 @@
 """Operations view: existing scope, and metrics from recorded work facts only."""
+import csv
+import io
+import json
 import unittest
 from dios_workforce.registry import Registry
+from dios_workforce.work_operations import cell
 import test_intervention_api as hil
 import test_work_api as work
 
@@ -95,6 +99,50 @@ class WorkOperationsTests(unittest.IsolatedAsyncioTestCase):
         summary=(await self.req('GET','/work-operations'))['summary']
         self.assertEqual(summary['traced_work'],1)
         self.assertEqual(summary['takeover'],dict(taken_over=0,pending=0,rate=0))
+
+    async def export(self,query='',who='admin'):
+        res=await self.http.get('/api/v1/work-operations/export'+query,
+            headers={'Authorization':'Bearer '+(self.path/(who+'.token')).read_text()})
+        self.assertEqual(res.status_code,200,res.text)
+        self.assertEqual(res.headers['content-type'],'text/csv; charset=utf-8')
+        self.assertEqual(res.headers['cache-control'],'no-store')
+        return list(csv.DictReader(io.StringIO(res.content.decode('utf-8-sig'),newline='')))
+
+    async def test_export_scope_and_filters_match_operations(self):
+        own=await self.start('own');moved=await self.start('moved');await self.create(key='draft')
+        self.sql('UPDATE non1_work_metadata SET department_id=? WHERE work_id=?',(self.other,moved['id']))
+        reads=self.runtime.reads
+        self.assertEqual((await self.http.get('/api/v1/work-operations/export')).status_code,401)
+        self.assertEqual({x['id'] for x in await self.export()},{own['id'],moved['id']})
+        self.assertEqual([x['id'] for x in await self.export(who='scoped')],[moved['id']])
+        self.assertEqual(await self.export('?department_id='+self.dep,who='scoped'),[])
+        for query in ('?q=资料&status=in_progress','?q='+own['id'],'?status=completed','?employee=employee',
+                      '?employee=missing','?department_id='+self.dep,'?department_id='+self.other):
+            expected=(await self.req('GET','/work-operations'+query))['items']
+            self.assertEqual([x['id'] for x in await self.export(query)],[x['id'] for x in expected],query)
+        self.assertEqual(self.runtime.reads,reads)
+
+    async def test_export_keeps_unknown_values_and_run_trace(self):
+        first=await self.finish('first');second=await self.finish('second')
+        self.times(first['id'],100,160)
+        self.sql("DELETE FROM work_events WHERE work_id=? AND kind='dispatched'",(second['id'],))
+        rows={x['id']:x for x in await self.export()}
+        self.assertEqual(float(rows[first['id']]['elapsed_seconds']),60)
+        self.assertEqual(rows[second['id']]['elapsed_seconds'],'unknown')
+        for row in (first,second):
+            self.assertEqual((rows[row['id']]['completed'],rows[row['id']]['cost']),('true','unknown'))
+            self.assertEqual(json.loads(rows[row['id']]['runs']),[dict(round_number=1,run_id=row['run_id'])])
+
+    async def test_export_neutralizes_formulas_and_quotes_text(self):
+        titles=['=HYPERLINK("http://x","a")','普通,"引号"\n=1+1']
+        for i,title in enumerate(titles):
+            body=dict(key=str(i),title=title,goal='核对',department_id=self.dep,work_type='review',sample='first-item',completion='result')
+            row=(await self.req('POST','/work-items',body))['work_item']
+            await self.action(await self.action(row,'assign',employee='employee'),'dispatch')
+        self.assertEqual({x['title'] for x in await self.export()},{"'"+titles[0],titles[1]})
+        for value in ('=1','+1','-1','@SUM(1)','  =1','\t1','\r1','\n1','＝1'):
+            self.assertEqual(cell(value),"'"+value)
+        self.assertEqual(cell('a=1'),'a=1')
 
 
 if __name__=='__main__':unittest.main()

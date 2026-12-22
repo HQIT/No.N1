@@ -21,6 +21,15 @@
 
 `items` 逐项返回工作标识、状态、员工、部门、各轮 `run_id`、用时、接管标记和费用，可据此复核汇总。
 
+## CSV 导出
+
+`GET /api/v1/work-operations/export` 使用相同的认证、部门范围和 `q/status/employee/department_id` 筛选，一次返回全部匹配明细，不分页。每行对应 `items` 中的一项工作，口径与汇总一致；没有 Run 记录的工作不导出。
+
+- 文件为带 BOM 的 UTF-8 CSV，列名与 `items` 字段相同，响应为 `Cache-Control: no-store`。
+- 空值写为 `unknown`，包括未完成工作的用时和全部费用；布尔值写为 `true/false`。
+- `runs` 列为 JSON 数组，保留各轮 `round_number` 与 `run_id`。
+- 文本以 `=`、`+`、`-`、`@`（含全角形式及前置空白）或制表符、换行符开头时，前面加单引号，防止电子表格执行公式。
+
 ## 后续工作
 
 - 前端运营页面。
