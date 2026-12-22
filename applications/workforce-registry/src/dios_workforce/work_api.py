@@ -194,7 +194,11 @@ def install(router,state,actor,client):
         async with state(who) as (r,o,access):
             b=Board(r,o,access);row,c=execution(b,o,id);o.eligible(row['employee'])
             if row['state']=='running' and row['run_id'] and row['version']==value.expected_version+1:return b.detail(id)
-            await b.work.dispatch(id,c,expected_version=value.expected_version)
+            from .knowledge import Knowledge
+            from .knowledge_index import work_sources
+            check(row['version']==value.expected_version,'WORK_ITEM_VERSION_CONFLICT')
+            sources = await work_sources(Knowledge(r,o,access), row, b.metadata(id)['department_id'], c)
+            await b.work.dispatch(id,c,expected_version=value.expected_version,knowledge_sources=sources)
             b.audit(id,who,'dispatched');return b.detail(id)
 
     @router.post('/work-items/{id}/refresh')

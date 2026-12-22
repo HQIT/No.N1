@@ -120,7 +120,7 @@ class WorkItems:
             self.event(work_id,'bound',{'employee':employee,'revision':actor['active']})
         return self.get(work_id)
 
-    async def dispatch(self, work_id, client, *, expected_version):
+    async def dispatch(self, work_id, client, *, expected_version, knowledge_sources=()):
         row=self.get(work_id)
         check(row['version']==expected_version,'WORK_ITEM_VERSION_CONFLICT')
         check(row['state'] in ('bound','dispatching','running'),'WORK_ITEM_NOT_DISPATCHABLE')
@@ -137,7 +137,8 @@ class WorkItems:
                 self.db.execute("UPDATE work_items SET state='dispatching' WHERE id=?",(work_id,))
                 self.event(work_id,'dispatch_requested',{'key':key})
         spec=row['specification']
-        result=await self.registry.submit(row['employee'],spec['kind'],spec['sample'],row['round_goal'] or spec['goal'],key,client)
+        result=await self.registry.submit(row['employee'],spec['kind'],spec['sample'],row['round_goal'] or spec['goal'],key,client,
+                                          knowledge_sources=knowledge_sources)
         with self.db:
             self.db.execute("UPDATE work_items SET state='running',run_id=?,version=version+1 WHERE id=?",(result['run_id'],work_id))
             self.event(work_id,'dispatched',{'run_id':result['run_id']})

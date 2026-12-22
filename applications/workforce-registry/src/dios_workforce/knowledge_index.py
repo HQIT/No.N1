@@ -47,6 +47,42 @@ def published(r, link, account, current):
     return any((json.loads(x[0]).get('receipt') or {}).get('generation_id') == active for x in saved)
 
 
+async def work_sources(k, work, department, client):
+    """Select only the employee's active, published documents in this work's spaces."""
+    employee = work['employee']
+    assignment = k.spaces.employee(employee, department)
+    refs = k.r.revision(employee, work['employee_revision'])['knowledge_refs']
+    rows = k.r.db.execute("""
+        SELECT DISTINCT b.id FROM non1_knowledge_bindings b
+        JOIN non1_spaces s ON s.id=b.space_id
+        JOIN non1_space_links w ON w.space_id=s.id
+        JOIN non1_space_links l ON l.id=b.link_id AND l.space_id=s.id
+        JOIN non1_document_state d ON d.id=b.id
+        WHERE s.department_id=? AND s.archived=0 AND b.enabled=1 AND b.source_id<>''
+          AND d.owned=1 AND d.state='active'
+          AND json_extract(w.payload,'$.kind')='work' AND json_extract(w.payload,'$.target_id')=?
+          AND json_extract(l.payload,'$.employee_id')=? ORDER BY b.id""",
+        (department, work['id'], employee)).fetchall()
+    sources = []
+    for item in rows:
+        if refs and item['id'] not in refs:
+            continue
+        row = k.get(item['id'])
+        link, account = k.reference(row)
+        check(link['employee_id']==employee and account==assignment['account'], 'KNOWLEDGE_VIEW_CHANGED')
+        if not latest(k.r, link['id'], account):
+            continue
+        ref = dict(kind=link['object_kind'], id=link['target_id'], version=link['object_version'])
+        current = await client.knowledge_index_target(ref)
+        target = current['target']
+        check(target['object_ref']==ref and target['source_id']==row['source_id']
+              and published(k.r, link['id'], account, current), 'KNOWLEDGE_NOT_INDEXED')
+        sources.append(dict(source_id=row['source_id'], source_revision=target['source_revision'],
+                            object_ref=ref, generation_id=current['active_generation_id']))
+        check(len(sources)<=8, 'KNOWLEDGE_SCOPE_TOO_LARGE')
+    return sources
+
+
 def validate(status, target, prior):
     check(isinstance(status, dict) and status.get('target') == target and status.get('operation_id')
           and status.get('run_id') and type(status.get('version')) is int and status['version'] > 0

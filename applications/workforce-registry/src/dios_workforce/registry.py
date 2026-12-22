@@ -173,11 +173,13 @@ class Registry:
             self.event(employee, "published", {"revision":row["draft"],"bindings":report})
         return self.get(employee)
 
-    async def submit(self, employee, kind, sample, goal, key, client):
+    async def submit(self, employee, kind, sample, goal, key, client, *, knowledge_sources=()):
         identifier(key)
         row = self.get(employee)
         check(principal(await client.identity()) == json.loads(row["identity"]), "EMPLOYEE_IDENTITY_MISMATCH")
         logical = {"kind":kind,"sample":sample,"goal":goal}
+        if knowledge_sources:
+            logical["knowledge_sources"] = knowledge_sources
         old = self.db.execute("SELECT * FROM submissions WHERE employee=? AND key=?", (employee,key)).fetchone()
         if old:
             check(old["request_digest"] == digest(logical), "IDEMPOTENCY_CONFLICT")
@@ -191,6 +193,14 @@ class Registry:
             binding = value["bindings"][kind]
             request = {"profile_id":binding["profile_id"],"sample_id":sample,"goal":goal,
                 "expected_profile_digest":binding["profile_digest"],"idempotency_key":"employee-"+digest([employee,key])}
+            if knowledge_sources:
+                profiles = await client.profiles()
+                check(any(p["id"] == binding["profile_id"] and p.get("dynamic_inputs")
+                          and sample in p["input_ids"] for p in profiles), "KNOWLEDGE_INPUT_UNAVAILABLE")
+                original = next((x for x in await client.inputs() if x["id"] == sample), None)
+                check(original and "knowledge_sources" not in original, "INVALID_WORK_INPUT")
+                payload = {k:v for k,v in original.items() if k != "sha256"}
+                request["input_payload"] = dict(payload, knowledge_sources=knowledge_sources)
             with self.db:
                 self.db.execute("INSERT INTO submissions VALUES (?,?,?,?,?,'pending',NULL)",
                     (employee,key,encoded(request),digest(logical),row["active"]))
