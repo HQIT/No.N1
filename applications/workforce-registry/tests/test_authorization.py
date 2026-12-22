@@ -89,6 +89,21 @@ class AuthorizationTests(unittest.IsolatedAsyncioTestCase):
         await self.req('GET','/authorization',who='reader',status=403)
         history=(await self.req('GET','/authorization'))['history'];self.assertTrue(any(x['action']=='access.grants.saved' for x in history))
 
+    async def test_single_grant_removal_keeps_others_rejects_stale_restore_and_records_actor(self):
+        # Local baseline that an external single-grant DELETE must match (#26).
+        keep=dict(role='department_admin',department_ids=[self.other]);drop=dict(role='reader',department_ids=[self.dep])
+        m=await self.member();g=await self.group(m,[keep,drop]);await self.bind(m)
+        path='/authorization/groups/'+g['id']+'/grants'
+        saved=await self.req('PUT',path,dict(expected_version=1,grants=[keep]))
+        self.assertEqual(saved['grants'],[keep]);self.assertEqual(saved['grant_version'],2)
+        await self.req('PUT',path,dict(expected_version=1,grants=[keep,drop]),status=409)
+        state=await self.req('GET','/state',who='reader')
+        self.assertEqual(state['access']['department_ids'],[self.other]);self.assertEqual(state['access']['write_department_ids'],[self.other])
+        await self.req('POST','/members',dict(name='保留授权',department_id=self.other),who='reader')
+        latest=(await self.req('GET','/authorization'))['history'][0]
+        self.assertEqual((latest['actor'],latest['action'],latest['resource']),('admin','access.grants.saved',g['id']))
+        self.assertEqual(latest['detail'],dict(expected_version=1,grants=[keep]))
+
     async def test_explicit_organization_admin_and_read_only_work_projection(self):
         m=await self.member();g=await self.group(m,[dict(role='organization_admin',department_ids=[])]);await self.bind(m)
         state=await self.req('GET','/state',who='reader');self.assertTrue(state['access']['manage_hierarchy'])

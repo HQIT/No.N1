@@ -54,6 +54,12 @@ OIDC 的身份声明不代替资源权限。逐请求服务端授权、默认拒
 
 当前 live No.N+1 保持 local 模式；此方案未执行迁移、部署或授权服务修改。
 
+## 单条授权撤销（#26）
+
+di-user-manager `ba3da16` 的 `POST /v1/applications/{app}/revoke-grant` 按主体类型、签发者、主体、角色及范围精确撤权。原服务 `test_exact_scope_and_kind` 在隔离 PostgreSQL 上验证了用户与组授权相互隔离、保留其他范围、通配范围撤销和重复撤销返回 `revoked=false`。这是路由函数与数据库联验，未经过网络。
+
+No.N+1 的本地授权保留版本冲突检查与实际操作者审计。外部接口尚缺带版本的原子授权更新、管理客户端应用限制和实际操作者传递。单条撤权不能保证并发修改时不会恢复旧授权。继续使用 local，切换前还需要核对组来源并完成失联拒绝与对账。
+
 ## 依赖成本与验证证据
 
 评估版本：No.N+1 0.7.11 / main `845b624`；di-user-manager `151dceb1a5ceae1f34a877e8f0dff5518b61202e`。access-service 使用 Python/FastAPI、psycopg/PostgreSQL 和独立 Flyway 迁移；管理 BFF/Web 为独立组件，已有服务可直接复用，未部署时需增加数据库、服务凭据及运维。仅为启动 No.N+1 不强制安装这些组件。
