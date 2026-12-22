@@ -1,0 +1,16 @@
+export const states:Record<string,[string,string]>={draft:['待分派','Unassigned'],assigned:['已分派','Assigned'],dispatching:['提交待对账','Submission pending'],in_progress:['执行中','In progress'],awaiting_review:['待确认','Awaiting confirmation'],changes_requested:['需返工','Changes requested'],completed:['已完成','Completed'],execution_failed:['执行失败','Execution failed'],takeover_pending:['接管待确认','Takeover pending'],awaiting_human:['等待人工处理','Awaiting human'],unknown:['未知状态','Unknown state']};
+
+// Only known filters reach the server; the export covers every page of the same filters.
+export function operationsPath(filters:Record<string,string>,offset?:number){
+ const query=new URLSearchParams();
+ for(const key of ['q','status','employee','department_id'])if(filters[key])query.set(key,filters[key]);
+ if(offset)query.set('offset',String(offset));
+ const path=offset===undefined?'/work-operations/export':'/work-operations';
+ return path+(query.size?'?'+query:'');
+}
+export function percent(rate:number|null){return rate===null?'—':`${Math.round(rate*1000)/10}%`;}
+export function duration(seconds:number|null,en:boolean){
+ if(seconds===null)return en?'Unknown':'未知';
+ const [value,unit]=seconds<60?[seconds,en?'s':'秒']:seconds<3600?[seconds/60,en?'min':'分钟']:[seconds/3600,en?'h':'小时'];
+ return `${Math.round(value*10)/10} ${unit}`;
+}

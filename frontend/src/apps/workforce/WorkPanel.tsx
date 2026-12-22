@@ -6,6 +6,7 @@ import WorkKnowledge from './WorkKnowledge';
 import {WorkSpaces} from './SpacePanel';
 import PageActions from './PageActions';
 import type {Employee} from './EmployeePanel';
+import {states} from './workModel';
 import './work-panel.css';
 
 type Api=<T>(path:string,body?:unknown,method?:string)=>Promise<T>;
@@ -16,10 +17,9 @@ type Work={id:string;version:number;state:string;raw_state:string;status:string;
   read_only:boolean;metadata:{department_id:string;completion:string;due_at:string|null;observed_at:number|null;observation_error:string|null}|null};
 type Detail={work_item:Work;rounds:Work[];events:{sequence:number;kind:string;created:number;details:Record<string,unknown>}[];relations:{id:string;relation:string}[]};
 type Listing={items:Work[];total:number;offset:number;limit:number};
-const states:Record<string,[string,string]>={draft:['待分派','Unassigned'],assigned:['已分派','Assigned'],dispatching:['提交待对账','Submission pending'],in_progress:['执行中','In progress'],awaiting_review:['待确认','Awaiting confirmation'],changes_requested:['需返工','Changes requested'],completed:['已完成','Completed'],execution_failed:['执行失败','Execution failed'],takeover_pending:['接管待确认','Takeover pending'],awaiting_human:['等待人工处理','Awaiting human'],unknown:['未知状态','Unknown state']};
 const messages:Record<string,string>={WORK_ITEM_VERSION_CONFLICT:'工作已变化，请刷新后再操作。',WORK_DEPARTMENT_MISMATCH:'请选择工作所属部门的员工。',EMPLOYEE_NOT_ACTIVE:'请先启用该数字员工。',UPSTREAM_UNCONFIRMED:'执行服务暂时不可达，保留最近已确认的状态。',ARTIFACT_INTEGRITY_FAILED:'成果校验未通过，工作尚未完成。',RESULT_EVIDENCE_REQUIRED:'执行已结束，但尚未取得可校验的成果。',EMPLOYEE_PUBLICATION_CHANGED:'员工配置已变化，请重新分派后提交。',LEGACY_WORK_READ_ONLY:'历史工作保留原有操作方式，此处提供查询。'};
 
-export default function WorkPanel({api,en,admin,employees,departments,refreshSignal}:{api:Api;en:boolean;admin:boolean;employees:Employee[];departments:Department[];refreshSignal:unknown}){
+export default function WorkPanel({api,en,admin,employees,departments,refreshSignal,initialWork=''}:{initialWork?:string;api:Api;en:boolean;admin:boolean;employees:Employee[];departments:Department[];refreshSignal:unknown}){
   const t=(cn:string,english:string)=>en?english:cn;
   const [list,setList]=useState<Listing>({items:[],total:0,offset:0,limit:50});
   const [detailTab,setDetailTab]=useState('work');
@@ -28,6 +28,7 @@ export default function WorkPanel({api,en,admin,employees,departments,refreshSig
   const [key,setKey]=useState(()=>crypto.randomUUID());const [dirty,setDirty]=useState(false);
   const load=useCallback(async()=>setList(await api<Listing>('/work-items'+(query?'?'+query:''))),[api,query]);
   useEffect(()=>{let live=true;void api<Listing>('/work-items'+(query?'?'+query:'')).then(x=>{if(live)setList(x);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[api,query,refreshSignal]);
+  useEffect(()=>{if(!initialWork)return;let live=true;void api<Detail>('/work-items/'+encodeURIComponent(initialWork)).then(x=>{if(live)setDetail(d=>d||x);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[api,initialWork]);
   const label=(s:string)=>states[s]?.[en?1:0]||s;
   const active=employees.filter(e=>e.state==='active');
   async function perform(fn:()=>Promise<void>){if(busy)return;setBusy(true);setError('');try{await fn();await load();}catch(e){setError(e instanceof Error?e.message:'SERVICE_UNAVAILABLE');}finally{setBusy(false);}}

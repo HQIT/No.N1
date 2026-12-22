@@ -10,7 +10,7 @@ export const sections = [
   {id:"workspaces",path:"/workspaces",zh:"工作空间",en:"Workspaces",live:true},
   {id:"knowledge",path:"/knowledge",zh:"知识库",en:"Knowledge base",live:true},
   {id:"studio",path:"/studio",zh:"Studio",en:"Studio",live:false},
-  {id:"governance",path:"/governance",zh:"运行与治理",en:"Operations & governance",live:false},
+  {id:"governance",path:"/governance",zh:"运行与治理",en:"Operations & governance",live:true},
 ] as const;
 // Exact aliases only. Fragments are interpreted by the client, never by the server.
 const legacy:Record<string,string> = {overview:"/",employees:"/employees",organization:"/organization",work:"/work",works:"/work",approvals:"/work",spaces:"/workspaces",workspaces:"/workspaces",knowledge:"/knowledge",studio:"/studio",operations:"/governance",governance:"/governance"};

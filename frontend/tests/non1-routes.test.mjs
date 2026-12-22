@@ -38,4 +38,5 @@ test("retired approvals entry resolves to work without creating a business HIL p
   for(const role of ['employee','supervisor','admin'])assert.deepEqual(resolveRoute('/dios/',`#workbench/${role}/approvals`),{path:'/work',replace:true});
   assert.deepEqual(resolveRoute('/','#workforce/approvals'),{path:'/work',replace:true});
   assert.equal(sectionFor('/studio')?.live,false);
+  assert.equal(sectionFor('/governance')?.live,true);
 });
