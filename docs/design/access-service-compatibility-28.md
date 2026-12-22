@@ -54,6 +54,20 @@ OIDC 的身份声明不代替资源权限。逐请求服务端授权、默认拒
 
 当前 live No.N+1 保持 local 模式；此方案未执行迁移、部署或授权服务修改。
 
+## 单条授权撤销的接入资格（#26）
+
+结论：尚不具备 external 接入条件，保持 local。di-user-manager `ba3da16` 据 #26 输入已支持删除单条直接授权，本仓库没有该提交的源码、接口描述或运行证据；上文字段比较仍对应 `151dceb`。
+
+| 要求 | No.N+1 本地基线 | access-service `ba3da16` |
+| --- | --- | --- |
+| 只移除目标授权，其余保留 | 带版本整组替换 | 已声明支持单条删除，行为待验证 |
+| 过期写入不得恢复已撤授权 | expected_version 冲突返回 409 | 缺少原子版本，阻断 |
+| 审计记录实际操作者 | 与授权变更同一事务写入 actor | 缺少操作者，阻断 |
+| 重复删除、目标不存在、跨应用删除 | 无对应单条接口 | 状态码与拒绝行为待原服务提供 |
+| 群组授权的单条删除 | 本地组授权可逐条移除 | 声明仅涉及直接授权，待确认 |
+
+本地基线由 `test_authorization.py` 的 `test_single_grant_removal_keeps_others_rejects_stale_restore_and_records_actor` 覆盖。现有检验器只执行策略与 SCIM 读取函数，对 `http.py` 仅记录哈希，因此对 `ba3da16` 重跑通过也不能证明 DELETE 契约。原服务补齐版本与操作者并提供接口描述及 HTTP/PostgreSQL 测试证据后，再增加对应契约验证。
+
 ## 依赖成本与验证证据
 
 评估版本：No.N+1 0.7.11 / main `845b624`；di-user-manager `151dceb1a5ceae1f34a877e8f0dff5518b61202e`。access-service 使用 Python/FastAPI、psycopg/PostgreSQL 和独立 Flyway 迁移；管理 BFF/Web 为独立组件，已有服务可直接复用，未部署时需增加数据库、服务凭据及运维。仅为启动 No.N+1 不强制安装这些组件。
