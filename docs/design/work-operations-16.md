@@ -23,11 +23,13 @@
 | `elapsed.measured/unknown` | 已完成工作中，起止事件齐全 / 缺失或时间倒置的数量 |
 | `takeover.rate` | 在有 Run 的轮次中确认过人工接管的工作数 / `traced_work`；交回员工后仍计入 |
 | `takeover.pending` | 接管待确认的工作数，不计入接管率 |
+| `items[].revision_requests` | 该工作各轮已记录的人工退回次数，即 `human_decision` 事件中 `decision=reject` 的数量；自动完成和失败重试不计入 |
+| `rework.works` | `revision_requests` 大于 0 的 `traced_work` 数量 |
 | `cost` | 固定为 `status=unknown, value=null`；现有工作记录没有费用事实 |
 
 比率取值 0 至 1，分母为零时返回 `null`。完成时间取 No.N+1 记录完成的时刻；执行状态由显式刷新更新，刷新延迟会计入用时。
 
-`items` 逐项返回工作标识、状态、员工、部门、各轮 `run_id`、用时、接管标记和费用，可据此复核汇总。
+`items` 逐项返回工作标识、状态、员工、部门、各轮 `run_id`、用时、接管标记、费用和人工退回次数，可据此复核汇总。
 
 ## CSV 导出
 

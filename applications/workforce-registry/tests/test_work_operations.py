@@ -100,6 +100,19 @@ class WorkOperationsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(summary['traced_work'],1)
         self.assertEqual(summary['takeover'],dict(taken_over=0,pending=0,rate=0))
 
+    async def test_revision_requests_count_recorded_human_rejections(self):
+        auto=await self.finish('auto');row=await self.start('manual','manual');self.runtime.state='succeeded'
+        for key in ('second','third'):
+            row=await self.action(row,'refresh');row=await self.action(row,'confirm',decision='reject',note='补充出处')
+            row=await self.action(row,'rework',key=key,goal='补充出处');row=await self.action(row,'dispatch')
+        row=await self.action(row,'refresh');row=await self.action(row,'confirm',decision='accept',note='已核实')
+        result=await self.req('GET','/work-operations')
+        self.assertEqual(result['summary']['rework'],dict(works=1))
+        self.assertEqual({x['id']:x['revision_requests'] for x in result['items']},{auto['id']:0,row['id']:2})
+        self.assertEqual({x['id']:x['revision_requests'] for x in await self.export()},{auto['id']:'0',row['id']:'2'})
+        hidden=await self.req('GET','/work-operations',who='scoped')
+        self.assertEqual(hidden['summary']['rework'],dict(works=0))
+
     async def export(self,query='',who='admin'):
         res=await self.http.get('/api/v1/work-operations/export'+query,
             headers={'Authorization':'Bearer '+(self.path/(who+'.token')).read_text()})
