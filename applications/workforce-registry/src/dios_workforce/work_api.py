@@ -74,6 +74,25 @@ class Board:
         row=self.r.db.execute('SELECT * FROM non1_work_metadata WHERE work_id=?',(id,)).fetchone()
         return dict(row) if row else None
 
+    def department(self,view):
+        if view['metadata']:return view['metadata']['department_id']
+        row=self.r.db.execute('SELECT department_id FROM non1_assignments WHERE employee=?',(view['employee'],)).fetchone()
+        return row[0] if row else None
+
+
+    def selected(self,q,status,employee,department_id):
+        # Same visibility and filter semantics as GET /work-items.
+        for x in self.r.db.execute('SELECT id FROM work_items ORDER BY rowid DESC'):
+            row=self.work.get(x[0])
+            if not self.visible(row):continue
+            view=self.view(row)
+            if q and q.casefold() not in (row['specification']['title']+' '+row['id']).casefold():continue
+            if status and view['status']!=status:continue
+            if employee and row['employee']!=employee:continue
+            if department_id and self.department(view)!=department_id:continue
+            yield view
+
+
     def visible(self,row):
         meta=self.metadata(row['id'])
         assignment=self.r.db.execute('SELECT department_id FROM non1_assignments WHERE employee=?',(row['employee'],)).fetchone()
@@ -140,17 +159,7 @@ def install(router,state,actor,client):
         async with state(who) as (r,o,access):
             b=Board(r,o,access)
             # Work history stays local; listing never contacts or dispatches DiOS.
-            rows=[]
-            for x in r.db.execute('SELECT id FROM work_items ORDER BY rowid DESC'):
-                row=b.work.get(x[0])
-                if not b.visible(row):continue
-                v=b.view(row)
-                if q and q.casefold() not in (row['specification']['title']+' '+row['id']).casefold():continue
-                if status and v['status']!=status:continue
-                if employee and row['employee']!=employee:continue
-                dept=v['metadata']['department_id'] if v['metadata'] else (r.db.execute('SELECT department_id FROM non1_assignments WHERE employee=?',(row['employee'],)).fetchone() or [None])[0]
-                if department_id and dept!=department_id:continue
-                rows.append(v)
+            rows=list(b.selected(q,status,employee,department_id))
             return dict(items=rows[offset:offset+limit],total=len(rows),offset=offset,limit=limit)
 
     @router.post('/work-items')

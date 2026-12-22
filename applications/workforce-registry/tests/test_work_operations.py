@@ -1,0 +1,100 @@
+"""Operations view: existing scope, and metrics from recorded work facts only."""
+import unittest
+from dios_workforce.registry import Registry
+import test_intervention_api as hil
+import test_work_api as work
+
+
+class WorkOperationsTests(unittest.IsolatedAsyncioTestCase):
+    req=work.WorkApiTests.req
+    create=work.WorkApiTests.create
+    action=work.WorkApiTests.action
+    asyncTearDown=work.WorkApiTests.asyncTearDown
+
+    async def asyncSetUp(self):
+        await work.WorkApiTests.asyncSetUp(self)
+        self.runtime=hil.Runtime()
+
+    async def start(self,key,mode='result'):
+        row=await self.create(mode,key);row=await self.action(row,'assign',employee='employee')
+        return await self.action(row,'dispatch')
+
+    async def finish(self,key):
+        row=await self.start(key);self.runtime.state='succeeded'
+        row=await self.action(row,'refresh');self.runtime.state='running'
+        self.assertEqual(row['status'],'completed')
+        return row
+
+    def sql(self,statement,values):
+        r=Registry(self.path/'state')
+        try:
+            with r.db:r.db.execute(statement,values)
+        finally:r.close()
+
+    def times(self,id,start,end):
+        self.sql("UPDATE work_events SET created=? WHERE work_id=? AND kind='dispatched'",(start,id))
+        self.sql("UPDATE work_events SET created=? WHERE work_id=? AND kind='completion_condition_met'",(end,id))
+
+    async def test_scope_filters_and_no_runtime_access(self):
+        row=await self.start('one');reads=self.runtime.reads
+        self.assertEqual((await self.http.get('/api/v1/work-operations')).status_code,401)
+        for who in ('admin','reader'):
+            result=await self.req('GET','/work-operations',who=who)
+            self.assertEqual([x['id'] for x in result['items']],[row['id']])
+            self.assertEqual(result['items'][0]['runs'],[dict(round_number=1,run_id=row['run_id'])])
+        for path in ('/work-operations','/work-operations?department_id='+self.dep):
+            hidden=await self.req('GET',path,who='scoped')
+            self.assertEqual((hidden['total'],hidden['items']),(0,[]))
+            self.assertEqual((hidden['summary']['traced_work'],hidden['summary']['untraced_work']),(0,0))
+        for query,total in [('status=in_progress&q=资料',1),('status=completed',0),('employee=employee',1),
+                            ('employee=missing',0),('department_id='+self.dep,1),('department_id='+self.other,0)]:
+            self.assertEqual((await self.req('GET','/work-operations?'+query))['total'],total,query)
+        self.assertEqual(self.runtime.reads,reads)
+
+    async def test_empty_and_untraced_work_have_no_rates(self):
+        await self.create(key='draft')
+        result=await self.req('GET','/work-operations');summary=result['summary']
+        self.assertEqual((summary['traced_work'],summary['untraced_work'],result['items']),(0,1,[]))
+        self.assertIsNone(summary['completion']['rate']);self.assertIsNone(summary['takeover']['rate'])
+        self.assertIsNone(summary['elapsed']['average_seconds'])
+
+    async def test_completion_elapsed_and_unknown_cost(self):
+        first=await self.finish('first');second=await self.finish('second')
+        await self.start('open');await self.create(key='draft')
+        self.times(first['id'],100,160)
+        self.sql("DELETE FROM work_events WHERE work_id=? AND kind='dispatched'",(second['id'],))
+        result=await self.req('GET','/work-operations?limit=1');summary=result['summary']
+        self.assertEqual((len(result['items']),result['total'],summary['untraced_work']),(1,3,1))
+        self.assertEqual(summary['completion']['completed'],2);self.assertAlmostEqual(summary['completion']['rate'],2/3)
+        self.assertEqual(summary['elapsed'],dict(measured=1,unknown=1,average_seconds=60))
+        self.assertEqual(summary['cost'],dict(status='unknown',value=None))
+        items={x['id']:x for x in (await self.req('GET','/work-operations'))['items']}
+        self.assertEqual(items[first['id']]['elapsed_seconds'],60)
+        self.assertIsNone(items[second['id']]['elapsed_seconds'])
+        self.assertTrue(all(x['cost'] is None for x in items.values()))
+
+    async def test_takeover_counts_once_confirmed_and_survives_handback(self):
+        await self.start('normal');row=await self.start('taken')
+        row=await self.action(row,'takeover',key='take',reason='需要人工')
+        self.assertEqual(row['status'],'takeover_pending')
+        takeover=(await self.req('GET','/work-operations'))['summary']['takeover']
+        self.assertEqual(takeover,dict(taken_over=0,pending=1,rate=0))
+        self.runtime.state='cancelled';row=await self.action(row,'takeover/reconcile')
+        row=await self.action(row,'handback',key='back',goal='继续',note='已补充')
+        self.assertIsNone(row['run_id'])
+        result=await self.req('GET','/work-operations')
+        self.assertEqual(result['summary']['takeover'],dict(taken_over=1,pending=0,rate=0.5))
+        item=next(x for x in result['items'] if x['id']==row['id'])
+        self.assertEqual([x['round_number'] for x in item['runs']],[1])
+
+    async def test_takeover_before_any_run_is_not_counted(self):
+        row=await self.create(key='early');row=await self.action(row,'assign',employee='employee')
+        row=await self.action(row,'takeover',key='take',reason='派发前接管')
+        row=await self.action(row,'handback',key='back',goal='继续',note='可以执行')
+        await self.action(row,'dispatch')
+        summary=(await self.req('GET','/work-operations'))['summary']
+        self.assertEqual(summary['traced_work'],1)
+        self.assertEqual(summary['takeover'],dict(taken_over=0,pending=0,rate=0))
+
+
+if __name__=='__main__':unittest.main()
