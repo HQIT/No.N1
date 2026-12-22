@@ -4,25 +4,6 @@ from fastapi import Depends, Query
 from .work_api import Board
 
 
-def department(b,view):
-    if view['metadata']:return view['metadata']['department_id']
-    row=b.r.db.execute('SELECT department_id FROM non1_assignments WHERE employee=?',(view['employee'],)).fetchone()
-    return row[0] if row else None
-
-
-def selected(b,q,status,employee,department_id):
-    # Same visibility and filter semantics as GET /work-items.
-    for x in b.r.db.execute('SELECT id FROM work_items ORDER BY rowid DESC').fetchall():
-        row=b.work.get(x[0])
-        if not b.visible(row):continue
-        view=b.view(row)
-        if q and q.casefold() not in (row['specification']['title']+' '+row['id']).casefold():continue
-        if status and view['status']!=status:continue
-        if employee and row['employee']!=employee:continue
-        if department_id and department(b,view)!=department_id:continue
-        yield view
-
-
 def summarize(b,views):
     db=b.r.db;started={};ended={};items=[];untraced=0
     for x in db.execute("""SELECT work_id,kind,details,created FROM work_events
@@ -42,8 +23,8 @@ def summarize(b,views):
         completed=view['status']=='completed';start,end=started.get(id),ended.get(id)
         elapsed=end-start if completed and start is not None and end is not None and end>=start else None
         items.append(dict(id=id,title=view['specification']['title'],status=view['status'],employee=view['employee'],
-            department_id=department(b,view),runs=runs,completed=completed,elapsed_seconds=elapsed,
-            taken_over=bool(takeovers-{'pending'}),takeover_pending='pending' in takeovers,cost=None))
+            department_id=b.department(view),runs=runs,completed=completed,elapsed_seconds=elapsed,
+            taken_over=bool(takeovers & {'owned','handed_back'}),takeover_pending='pending' in takeovers,cost=None))
     total=len(items);completed=sum(x['completed'] for x in items);taken=sum(x['taken_over'] for x in items)
     known=[x['elapsed_seconds'] for x in items if x['elapsed_seconds'] is not None]
     return dict(traced_work=total,untraced_work=untraced,
@@ -59,5 +40,5 @@ def install(router,state,actor):
                          offset:int=Query(0,ge=0),limit:int=Query(50,ge=1,le=100),who=Depends(actor)):
         async with state(who) as (r,o,access):
             b=Board(r,o,access)
-            summary,items=summarize(b,selected(b,q,status,employee,department_id))
+            summary,items=summarize(b,b.selected(q,status,employee,department_id))
             return dict(summary=summary,items=items[offset:offset+limit],total=len(items),offset=offset,limit=limit)
