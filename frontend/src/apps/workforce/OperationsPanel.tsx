@@ -41,6 +41,7 @@ export default function OperationsPanel({api,en,employees,departments,refreshSig
       <label>{t('状态','Status')}<select name="status"><option value="">{t('全部状态','All states')}</option>{Object.entries(states).map(([id,text])=><option key={id} value={id}>{text[en?1:0]}</option>)}</select></label>
       <label>{t('数字员工','Digital employee')}<select name="employee"><option value="">{t('全部员工','All employees')}</option>{employees.map(e=><option key={e.id} value={e.id}>{e.definition.name}</option>)}</select></label>
       <label>{t('部门','Department')}<select name="department_id"><option value="">{t('全部部门','All departments')}</option>{departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+      <div className="org-filters"><label className="org-checkbox"><input type="checkbox" name="attention" value="true"/>{t('需关注','Needs attention')}</label></div>
       <button type="submit">{t('查询','Apply')}</button>
     </form>
     {shown?.error&&<div role="alert" className="non1-error">{t('运营数据加载失败：','Unable to load operations: ')}{shown.error}</div>}

@@ -14,6 +14,13 @@ test('listing and export share filters; only the listing is paginated',()=>{
  assert.equal(operationsPath({}),'/work-operations/export');
 });
 
+test('attention reaches the listing, its pages and the export only when checked',()=>{
+ assert.equal(operationsPath({attention:'true'},0),'/work-operations?attention=true');
+ assert.equal(operationsPath({attention:'true'},50),'/work-operations?attention=true&offset=50');
+ assert.equal(operationsPath({attention:'true'}),'/work-operations/export?attention=true');
+ assert.equal(operationsPath({q:'x'}),'/work-operations/export?q=x');
+});
+
 test('missing facts stay distinct from zero',()=>{
  assert.equal(percent(null),'—');
  assert.equal(percent(0),'0%');
