@@ -1,6 +1,13 @@
+import asyncio
 import base64
+from contextlib import redirect_stdout
 import hashlib
+import io
+import json
 import unittest
+from unittest.mock import patch
+from dios_sdk import WorkloadError
+from dios_workforce import work_cli
 import test_work_api as fixtures
 
 class UploadTests(unittest.IsolatedAsyncioTestCase):
@@ -42,3 +49,34 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
         await self.req('POST','/knowledge/uploads',self.payload,status=503)
         await self.req('POST','/knowledge/uploads',self.payload)
         self.assertEqual(seen[0],seen[1])
+    def inventory(self):
+        out=io.StringIO()
+        with patch('sys.argv',['dios-workitem','--state-dir',self.config['state_dir'],'unregistered-uploads']),redirect_stdout(out):
+            self.assertEqual(work_cli.main(),0)
+        return json.loads(out.getvalue())
+    async def test_permission_loss_after_publication_is_inventoried_until_replayed(self):
+        for change in (dict(role='reader'),dict(department_ids=[self.other])):
+            with self.subTest(change=change):
+                await self.setup_upload();self.payload['idempotency_key']='lost-'+next(iter(change))
+                original=self.runtime.publish_file;operator=self.config['operators'][0];saved=dict(operator)
+                async def revoke(data,**kwargs):
+                    result=await original(data,**kwargs);operator.update(change);return result
+                self.runtime.publish_file=revoke
+                await self.req('POST','/knowledge/uploads',self.payload,status=403)
+                view=await asyncio.to_thread(self.inventory);self.assertEqual(view['unclassified_pending'],0)
+                item,=view['items']
+                self.assertEqual(item['object_ref'],dict(kind='file',id='uploaded',version=1))
+                self.assertEqual((item['upload_id'],item['account'],item['actor'],item['space_id']),
+                    (self.calls[0]['idempotency_key'],'runtime','admin',self.payload['space_id']))
+                self.assertEqual(await asyncio.to_thread(self.inventory),view)
+                operator.clear();operator.update(saved);self.runtime.publish_file=original
+                await self.req('POST','/knowledge/uploads',self.payload)
+                self.assertEqual(self.calls[0]['idempotency_key'],self.calls[1]['idempotency_key'])
+                self.assertEqual(await asyncio.to_thread(self.inventory),dict(items=[],unclassified_pending=0))
+    async def test_unconfirmed_or_remotely_denied_upload_is_not_reported_as_stored(self):
+        await self.setup_upload()
+        for error,status in ((TimeoutError(),503),(WorkloadError('ACCESS_DENIED'),502)):
+            async def fail(data,**kwargs):raise error
+            self.runtime.publish_file=fail
+            await self.req('POST','/knowledge/uploads',self.payload,status=status)
+            self.assertEqual(await asyncio.to_thread(self.inventory),dict(items=[],unclassified_pending=1))

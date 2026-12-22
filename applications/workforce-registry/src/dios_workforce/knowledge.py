@@ -129,7 +129,9 @@ def install(router,state,actor,reader,client):
         check(ref.get('kind')=='file' and ref.get('version')==(previous['object_version']+1 if previous else 1) and isinstance(ref.get('id'),str),'UPLOAD_RESULT_INVALID')
         if previous:check(ref['id']==previous['target_id'],'UPLOAD_RESULT_INVALID')
         check(descriptor.get('digest')=='sha256:'+payload['sha256'] and descriptor.get('size')==len(data),'UPLOAD_RESULT_INVALID')
-        async with state(who) as (r,o,a):
+        receipt=dict(object_ref={k:ref[k] for k in ('kind','id','version')},sha256=payload['sha256'],size=len(data),
+            actor=who,space_id=value.space_id,employee_id=value.employee_id,document_id=value.document_id)
+        async with documents.unregistered_on_denial(r.root,upload_id,receipt),state(who) as (r,o,a):
             k=Knowledge(r,o,a);space=k.spaces.get(value.space_id)
             from .access import AccessDenied
             if not a.can_manage(space['department_id']):raise AccessDenied('DEPARTMENT_ACCESS_DENIED')

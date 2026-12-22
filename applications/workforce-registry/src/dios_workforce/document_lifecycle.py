@@ -1,6 +1,12 @@
 """Application document lifecycle; independent of object store versioning."""
+import asyncio
+from contextlib import asynccontextmanager,closing
 import json
-from .registry import check,encoded
+from pathlib import Path
+import sqlite3
+import time
+from .access import AccessDenied
+from .registry import RegistryError,check,encoded
 
 def schema(r):
     r.db.executescript("""CREATE TABLE IF NOT EXISTS non1_document_state (
@@ -9,7 +15,43 @@ def schema(r):
       document_id TEXT NOT NULL,number INTEGER NOT NULL,link_id TEXT NOT NULL,
       object_kind TEXT NOT NULL,object_id TEXT NOT NULL,object_version INTEGER NOT NULL,
       name TEXT NOT NULL,actor TEXT NOT NULL,created_at REAL NOT NULL,
-      PRIMARY KEY(document_id,number),UNIQUE(document_id,link_id));""")
+      PRIMARY KEY(document_id,number),UNIQUE(document_id,link_id));
+    CREATE TABLE IF NOT EXISTS non1_unregistered_uploads (
+      id TEXT PRIMARY KEY,receipt TEXT NOT NULL,created_at REAL NOT NULL);""")
+
+def _save_unregistered(path,id,receipt):
+    # The registry owner lock is non-blocking; SQLite serializes this single insert.
+    with closing(sqlite3.connect(path)) as db,db:
+        db.execute('INSERT OR IGNORE INTO non1_unregistered_uploads VALUES (?,?,?)',(id,encoded(receipt),time.time()))
+
+@asynccontextmanager
+async def unregistered_on_denial(root,id,receipt):
+    """Keep a verified remote receipt when permission is lost; never delete remotely."""
+    try:yield
+    except AccessDenied as exc:
+        await asyncio.to_thread(_save_unregistered,root/'registry.sqlite',id,dict(receipt,reason=str(exc)))
+        raise
+
+def unregistered_uploads(state_dir):
+    """Offline operator inventory: read-only connection, no migration or remote call."""
+    path=Path(state_dir)/'registry.sqlite'
+    check(path.is_absolute() and path.is_file() and not path.is_symlink(),'INVALID_STATE_PATH')
+    try:
+        with closing(sqlite3.connect(path.as_uri()+'?mode=ro',uri=True)) as db:
+            db.row_factory=sqlite3.Row
+            tables={x[0] for x in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if 'non1_document_uploads' not in tables:return dict(items=[],unclassified_pending=0)
+            pending=db.execute('SELECT COUNT(*) FROM non1_document_uploads WHERE result IS NULL').fetchone()[0]
+            if 'non1_unregistered_uploads' not in tables:return dict(items=[],unclassified_pending=pending)
+            items=[]
+            for row in db.execute('''SELECT u.id,u.account,x.receipt,x.created_at FROM non1_unregistered_uploads x
+                JOIN non1_document_uploads u ON u.id=x.id WHERE u.result IS NULL ORDER BY x.created_at,x.id'''):
+                receipt=json.loads(row['receipt']);ref=receipt['object_ref']
+                links=sum(link.get('kind')=='object' and (link['object_kind'],link['target_id'],link['object_version'])==(ref['kind'],ref['id'],ref['version'])
+                    for link in (json.loads(x[0]) for x in db.execute('SELECT payload FROM non1_space_links')))
+                items.append(dict(receipt,upload_id=row['id'],account=row['account'],recorded_at=row['created_at'],local_references=links))
+            return dict(items=items,unclassified_pending=pending-len(items))
+    except sqlite3.Error:raise RegistryError('UPLOAD_INVENTORY_UNAVAILABLE') from None
 
 def remember(r,row,actor='migration',owned=None):
     old=r.db.execute('SELECT * FROM non1_document_state WHERE id=?',(row['id'],)).fetchone()
