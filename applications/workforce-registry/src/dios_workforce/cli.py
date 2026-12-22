@@ -46,7 +46,9 @@ class Client:
     async def inputs(self): return await asyncio.to_thread(self.sdk.inputs)
     async def profiles(self): return await asyncio.to_thread(self.sdk.profiles)
     async def runtime_contract(self): return await asyncio.to_thread(self.sdk.runtime_contract)
-    async def submit(self, profile_id, sample_id, goal, **kwargs):
+    async def submit(self, profile_id, sample_id, goal, *, input_payload=None, **kwargs):
+        if input_payload is not None:
+            return await asyncio.to_thread(self.sdk.submit_input, profile_id, input_payload, goal, **kwargs)
         return await asyncio.to_thread(self.sdk.submit, profile_id, sample_id, goal, **kwargs)
     async def get(self, run_id): return await asyncio.to_thread(self.sdk.get, run_id)
     async def cancel(self, run_id, *, expected_version):
