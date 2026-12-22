@@ -1,7 +1,27 @@
 """Read-only operations view over locally recorded work facts; never contacts DiOS."""
+import csv
+import io
 import json
 from fastapi import Depends, Query
+from fastapi.responses import Response
 from .work_api import Board
+
+COLUMNS=('id','title','status','employee','department_id','runs','completed','elapsed_seconds','taken_over','takeover_pending','cost')
+
+
+def cell(value):
+    if value is None:return 'unknown'
+    if not isinstance(value,str):return json.dumps(value,ensure_ascii=False)
+    # Spreadsheets may evaluate these prefixes, including after leading whitespace.
+    risky=value.startswith(('\t','\r','\n')) or value.lstrip().startswith(tuple('=+-@＝＋－＠'))
+    return "'"+value if risky else value
+
+
+def export_csv(items):
+    out=io.StringIO(newline='');writer=csv.writer(out,quoting=csv.QUOTE_ALL)
+    writer.writerow(COLUMNS)
+    writer.writerows([cell(x[k]) for k in COLUMNS] for x in items)
+    return out.getvalue().encode('utf-8-sig')
 
 
 def summarize(b,views):
@@ -42,3 +62,11 @@ def install(router,state,actor):
             b=Board(r,o,access)
             summary,items=summarize(b,b.selected(q,status,employee,department_id))
             return dict(summary=summary,items=items[offset:offset+limit],total=len(items),offset=offset,limit=limit)
+
+    @router.get('/work-operations/export')
+    async def export(q:str=Query('',max_length=500),status:str='',employee:str='',department_id:str='',who=Depends(actor)):
+        async with state(who) as (r,o,access):
+            b=Board(r,o,access)
+            _,items=summarize(b,b.selected(q,status,employee,department_id))
+            return Response(export_csv(items),media_type='text/csv',
+                headers={'Content-Disposition':'attachment; filename="work-operations.csv"','Cache-Control':'no-store'})
