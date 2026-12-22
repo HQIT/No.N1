@@ -60,6 +60,56 @@ class IndexTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first['input_payload'],dict(id='first-item',name='example',knowledge_sources=[
             dict(source_id='docs',source_revision=1,object_ref=self.target['object_ref'],generation_id='ok')]))
 
+    async def test_dispatch_sends_complete_scope_above_eight(self):
+        await self.prepare()
+        space, upload, publish = self.payload['space_id'], self.payload, self.runtime.publish_file
+        generations = {'uploaded':'g-uploaded'}
+        async def publish_unique(data, **kwargs):
+            result = await publish(data, **kwargs)
+            result['ref']['id'] = kwargs['idempotency_key']
+            generations[result['ref']['id']] = 'g-'+result['ref']['id']
+            return result
+        async def target(ref):
+            return dict(target=dict(self.target,source_id='s-'+ref['id'],object_ref=ref),
+                        active_generation_id=generations[ref['id']])
+        async def index(value, *, idempotency_key):
+            return dict(self.job, target=value, operation_id=idempotency_key, run_id=idempotency_key,
+                state='published', attempt_id='a', receipt=dict(invocation_id='i',verification_ref='proof',
+                published_at=100, generation_id=generations[value['object_ref']['id']]))
+        self.runtime.publish_file = publish_unique
+        observe = self.runtime.knowledge_index_target = AsyncMock(side_effect=target)
+        self.submit.side_effect = index
+        for n in range(8):
+            await self.req('POST','/knowledge/uploads',dict(upload,idempotency_key=f'extra-{n}',expected_version=n+2))
+        for item in (await self.req('GET','/knowledge'))['items']:
+            self.assertTrue((await self.req('POST','/knowledge/'+item['id']+'/index',self.start))['searchable'])
+        work = test_work_api.WorkApiTests
+        row = await work.action(self,await work.create(self),'assign',employee='employee')
+        view = await self.req('GET','/spaces/'+space)
+        await self.req('POST','/spaces/'+space+'/links',dict(kind='work',target_id=row['id'],expected_version=view['version']))
+        profiles = await self.runtime.profiles()
+        profiles[0].update(dynamic_inputs=True,input_ids=['first-item'])
+        self.runtime.profiles = AsyncMock(return_value=profiles)
+        self.runtime.inputs = AsyncMock(return_value=[dict(id='first-item',sha256='old')])
+        generations['uploaded'] = 'other'
+        await self.req('POST','/work-items/'+row['id']+'/dispatch',dict(expected_version=row['version']),status=409)
+        self.assertEqual(self.runtime.requests,[])
+        generations['uploaded'] = 'g-uploaded'
+        observe.reset_mock()
+        row = await work.action(self,row,'dispatch')
+        self.assertEqual(observe.await_count,9)
+        request, = self.runtime.requests
+        links = {x['id']:x['target_id'] for x in (await self.req('GET','/spaces/'+space))['links']}
+        items = sorted((await self.req('GET','/knowledge'))['items'],key=lambda x:x['id'])
+        ids = [links[x['link_id']] for x in items]
+        self.assertEqual(request['input_payload']['knowledge_sources'],[
+            dict(source_id='s-'+x,source_revision=1,object_ref=dict(kind='file',id=x,version=1),generation_id='g-'+x) for x in ids])
+        self.assertEqual(len(ids),9)
+        self.assertEqual(request['goal'],self.payload['goal'])
+        await work.action(self,row,'dispatch')
+        self.assertEqual(observe.await_count,9)
+        self.assertEqual(len(self.runtime.requests),1)
+
     async def test_manual_only_and_permission(self):
         await self.prepare()
         await self.req('GET', self.url)

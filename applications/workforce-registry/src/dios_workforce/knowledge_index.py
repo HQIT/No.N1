@@ -79,7 +79,6 @@ async def work_sources(k, work, department, client):
               and published(k.r, link['id'], account, current), 'KNOWLEDGE_NOT_INDEXED')
         sources.append(dict(source_id=row['source_id'], source_revision=target['source_revision'],
                             object_ref=ref, generation_id=current['active_generation_id']))
-        check(len(sources)<=8, 'KNOWLEDGE_SCOPE_TOO_LARGE')
     return sources
 
 

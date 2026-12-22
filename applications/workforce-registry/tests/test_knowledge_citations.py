@@ -48,6 +48,14 @@ class CitationTests(unittest.IsolatedAsyncioTestCase):
         await self.req('POST',url+'/refresh',{},status=409)
         position['start']=5
         await self.req('POST',url+'/refresh',{})
+        self.call['arguments']=dict(read_mode='indexed')
+        async def get(run):
+            return dict(id=run,sample=dict(knowledge_sources=[scope]))
+        self.runtime.get=get
+        scope=dict(self.item,generation_id='different')
+        await self.req('POST',url+'/refresh',{},status=409)
+        scope['generation_id']='g1'
+        await self.req('POST',url+'/refresh',{})
         item=(await self.req('GET',url))['items'][0]
         self.assertEqual(item['excerpts'],['周三归档'])
         self.denied=True

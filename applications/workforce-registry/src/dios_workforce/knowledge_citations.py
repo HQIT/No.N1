@@ -48,6 +48,7 @@ def install(router,state,actor,client):
                     if not isinstance(exc,(AccessDenied,RegistryError)):raise
         calls=await c.tools(row['run_id']);check(not calls.get('at_limit'),'TOOL_HISTORY_LIMIT_REACHED')
         pending=[]
+        run_sources=None
         for call in calls.get('items',[]):
             if call.get('state')!='succeeded' or call.get('permission',{}).get('action')!='knowledge.search':continue
             detail=await c.tool(row['run_id'],call['id'])
@@ -80,9 +81,18 @@ def install(router,state,actor,client):
                               and isinstance(item.get('descriptor'),dict) and item['descriptor'].get('digest'),
                               'KNOWLEDGE_RESULT_INVALID')
                         if document['read_mode']=='indexed':
-                            check(item.get('generation_id') and isinstance(detail.get('arguments'),dict)
+                            args=detail.get('arguments')
+                            check(isinstance(args,dict),'KNOWLEDGE_RESULT_INVALID')
+                            if 'sources' not in args:
+                                check(args.get('read_mode')=='indexed' and 'source_limit' not in args,'KNOWLEDGE_RESULT_INVALID')
+                                if run_sources is None:
+                                    run=await c.get(row['run_id'])
+                                    check(run.get('id')==row['run_id'] and isinstance(run.get('sample'),dict),'TOOL_BINDING_MISMATCH')
+                                    run_sources=run['sample'].get('knowledge_sources')
+                            sources=args.get('sources',run_sources)
+                            check(item.get('generation_id') and isinstance(sources,list)
                                   and any(all(s.get(k)==item[k] for k in ('source_id','source_revision','object_ref','generation_id'))
-                                          for s in detail['arguments'].get('sources',[]) if isinstance(s,dict)), 'KNOWLEDGE_RESULT_INVALID')
+                                          for s in sources if isinstance(s,dict)), 'KNOWLEDGE_RESULT_INVALID')
                             payload['generation_id']=item['generation_id']
                         payload.update(snapshot_id=item.get('snapshot_id'),selectors=[
                             {key:p['selector'].get(key) for key in ('type','start','end')} for p in passages])
