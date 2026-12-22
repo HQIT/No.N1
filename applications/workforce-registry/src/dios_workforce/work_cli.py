@@ -13,6 +13,9 @@ from .compensations import Compensations
 
 
 async def run(args):
+    if args.action=='unregistered-uploads':
+        from .document_lifecycle import unregistered_uploads
+        return unregistered_uploads(args.state_dir)
     registry=Registry(args.state_dir)
     try:
         work=WorkItems(registry)
@@ -50,6 +53,7 @@ def main():
     parser=argparse.ArgumentParser(description='Upper-platform WorkItem and human confirmation')
     parser.add_argument('--state-dir',required=True)
     commands=parser.add_subparsers(dest='action',required=True)
+    commands.add_parser('unregistered-uploads',help='read-only inventory of stored uploads left unregistered after permission loss')
     for action in ('create','bind','dispatch','observe','confirm','rework','show','create-group','split','collect','review-group','takeover','reconcile-takeover','handback','sync-approvals','plan-compensation','confirm-compensation'):
         command=commands.add_parser(action);command.add_argument('--id',required=True)
         if action not in ('create','create-group','show'): command.add_argument('--expected-version',required=True,type=int)
