@@ -39,6 +39,10 @@ API：GET/POST /api/v1/knowledge；PUT /knowledge/{id} 使用 expected_version�
 
 ## 出处记录
 
+同一轮次中，同一来源、版本、快照、状态和原文位置完全一致的片段只展示一次。展开检索次数可查看各次调用编号。不同轮次、不同位置和缺少定位证据的记录分开展示，接口保留逐次调用记录。
+
+单次加载内，同一授权绑定下的等价读取只执行一次，最多并行核验 4 个来源。DiOS SDK 下载原文时已读取指定版本并校验摘要，其他未声明该保证的客户端仍显式读取版本。返回前重新核验工作与资料访问范围，后续请求重新授权，不缓存原文。
+
 POST /api/v1/work-items/{id}/knowledge/refresh 读取公开 SDK 的工具列表、详情和结果对象，校验 run、工具权限、完成状态及下载内容完整性，关联当前员工的可访问知识绑定。无公开结果对象引用的旧服务明确返回 TOOL_RESULT_REFERENCE_UNAVAILABLE。No.N+1 不推算内部存储路径。
 
 GET /api/v1/work-items/{id}/knowledge 按工作轮次返回记录。持久字段包括 invocation、run、attempt、session、结果对象引用、source ID/revision、资料版本、provenance、descriptor。重复同步幂等；旧轮次不会被覆盖。不缓存来源正文。读取时复查应用范围、知识绑定、来源生命周期及原资料对象权限，远程读取后再次确认本地权限和绑定版本。

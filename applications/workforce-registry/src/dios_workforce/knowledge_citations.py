@@ -142,7 +142,9 @@ def install(router,state,actor,client):
                 async with locks[payload['source_id']],limit:
                     try:
                         c=client(account);source=await c.knowledge_source(payload['source_id'])
-                        obj=payload['object_ref'];await c.object_version(obj['kind'],obj['id'],obj['version'])
+                        obj=payload['object_ref']
+                        if 'selectors' not in payload or getattr(c,'download_checks_version',False) is not True:
+                            await c.object_version(obj['kind'],obj['id'],obj['version'])
                         extra={'excerpts':await excerpts(c,payload)} if 'selectors' in payload else {}
                         return 'available' if source['revision']==payload['source_revision'] and source['object_ref']==obj else 'source_updated',extra
                     except isolated:return None

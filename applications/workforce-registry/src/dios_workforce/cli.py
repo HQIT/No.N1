@@ -20,6 +20,8 @@ def load(path, *, private=False):
 
 
 class Client:
+    # TaskClient.download_object checks object_version before reading and verifies the digest.
+    download_checks_version = True
     def __init__(self, config):
         token = load(config["token_file"], private=True).decode().strip()
         self.sdk = TaskClient(config["base_url"], token, required_contract="1")

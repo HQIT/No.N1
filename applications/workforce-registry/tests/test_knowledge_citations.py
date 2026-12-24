@@ -59,6 +59,20 @@ class CitationTests(unittest.IsolatedAsyncioTestCase):
         await self.req('POST',url+'/refresh',{})
         item=(await self.req('GET',url))['items'][0]
         self.assertEqual(item['excerpts'],['周三归档'])
+        # A version-checking download replaces the separate metadata call.
+        checks=[]
+        version=self.runtime.object_version
+        async def counted(*args):
+            checks.append(args)
+            return await version(*args)
+        self.runtime.object_version=counted
+        async def verified_blob(*args):
+            await self.runtime.object_version(*args)
+            return await blob(*args)
+        self.runtime.download_checks_version=True
+        self.runtime.download_object=verified_blob
+        self.assertEqual((await self.req('GET',url))['items'][0]['excerpts'],['周三归档'])
+        self.assertEqual(checks,[('file','document',1)])
         original,raw=raw,b'changed'
         self.assertEqual((await self.req('GET',url))['items'][0]['state'],'unavailable')
         raw=original
