@@ -3,17 +3,11 @@ import hashlib
 import json
 import re
 import time
-from datetime import datetime
 
 from .registry import check, digest, encoded, identifier, principal, validate
 
 
 def snapshot_time(value):
-    if isinstance(value,str) and len(value)<=40:
-        try:
-            parsed=datetime.fromisoformat(value.replace('Z','+00:00'))
-            value=parsed.timestamp() if parsed.tzinfo else None
-        except (ValueError,OverflowError):return None
     return value if type(value) in (int,float) and 0<=value<1e11 else None
 
 
@@ -22,7 +16,7 @@ def reported_cost(run):
     usage=run.get('model_usage')
     if not isinstance(usage,dict) or usage.get('evidence_level')!='agent_reported' or usage.get('settlement')!='unreconciled':return None
     items=usage.get('items')
-    if not isinstance(items,list) or len(items)>1000:return None
+    if not isinstance(items,list) or len(items)>100:return None
     latest=None
     for item in items:
         if not isinstance(item,dict) or (item.get('kind'),item.get('quality'),item.get('aggregation'))!=('acp_session','reported','session_snapshot'):continue
