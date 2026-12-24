@@ -6,8 +6,8 @@ import {duration,operationsPath,percent,states} from './workModel';
 import './work-panel.css';
 
 type Api=<T>(path:string,body?:unknown,method?:string)=>Promise<T>;
-type Item={id:string;title:string;status:string;employee:string|null;department_id:string|null;runs:{round_number:number;run_id:string}[];elapsed_seconds:number|null;taken_over:boolean;takeover_pending:boolean};
-type Operations={summary:{traced_work:number;untraced_work:number;completion:{completed:number;rate:number|null};elapsed:{measured:number;unknown:number;average_seconds:number|null};takeover:{taken_over:number;pending:number;rate:number|null}};items:Item[];total:number;offset:number;limit:number};
+type Item={id:string;title:string;status:string;employee:string|null;department_id:string|null;runs:{round_number:number;run_id:string}[];elapsed_seconds:number|null;taken_over:boolean;takeover_pending:boolean;revision_requests?:number|null};
+type Operations={summary:{traced_work:number;untraced_work:number;completion:{completed:number;rate:number|null};elapsed:{measured:number;unknown:number;average_seconds:number|null};takeover:{taken_over:number;pending:number;rate:number|null};rework?:{works?:number|null}|null};items:Item[];total:number;offset:number;limit:number};
 
 export default function OperationsPanel({api,en,employees,departments,refreshSignal,onTrace}:{api:Api;en:boolean;employees:Employee[];departments:{id:string;name:string}[];refreshSignal:unknown;onTrace:(id:string)=>void}){
   const t=(cn:string,english:string)=>en?english:cn;
@@ -41,6 +41,7 @@ export default function OperationsPanel({api,en,employees,departments,refreshSig
       <label>{t('状态','Status')}<select name="status"><option value="">{t('全部状态','All states')}</option>{Object.entries(states).map(([id,text])=><option key={id} value={id}>{text[en?1:0]}</option>)}</select></label>
       <label>{t('数字员工','Digital employee')}<select name="employee"><option value="">{t('全部员工','All employees')}</option>{employees.map(e=><option key={e.id} value={e.id}>{e.definition.name}</option>)}</select></label>
       <label>{t('部门','Department')}<select name="department_id"><option value="">{t('全部部门','All departments')}</option>{departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+      <div className="org-filters"><label className="org-checkbox"><input type="checkbox" name="attention" value="true"/>{t('需关注','Needs attention')}</label></div>
       <button type="submit">{t('查询','Apply')}</button>
     </form>
     {shown?.error&&<div role="alert" className="non1-error">{t('运营数据加载失败：','Unable to load operations: ')}{shown.error}</div>}
@@ -53,12 +54,12 @@ export default function OperationsPanel({api,en,employees,departments,refreshSig
         <article className="wb-card"><span>{t('人工接管率','Takeover rate')}</span><strong>{percent(summary.takeover.rate)}</strong><small className="wb-muted">{summary.takeover.taken_over} / {summary.traced_work} · {t('待确认','Pending')} {summary.takeover.pending}</small></article>
         <article className="wb-card"><span>{t('费用','Cost')}</span><strong>{t('未知','Unknown')}</strong><small className="wb-muted">{t('暂无费用数据','No cost data')}</small></article>
       </div>
-      <p className="wb-muted">{t('有执行记录的工作','Work with runs')} {summary.traced_work} · {t('无执行记录，未计入比率','Without runs, excluded from rates')} {summary.untraced_work}</p>
+      <p className="wb-muted">{t('有执行记录的工作','Work with runs')} {summary.traced_work} · {t('无执行记录，未计入比率','Without runs, excluded from rates')} {summary.untraced_work} · {t('有人工返工要求的工作','Work with revision requests')} {summary.rework?.works??t('未知','Unknown')}</p>
       {!data.items.length?<EmptyState title={t('暂无运营记录','No operations records')} description={t('当前筛选下没有已执行的工作。','No executed work matches the current filters.')}/>:<div className="org-detail"><div className="org-table-wrap"><table>
         <thead><tr><th>{t('工作','Work')}</th><th>{t('状态','Status')}</th><th>{t('员工 / 部门','Employee / department')}</th><th>{t('用时','Elapsed')}</th><th>{t('人工接管','Takeover')}</th><th>{t('费用','Cost')}</th><th>{t('执行追溯','Run trace')}</th></tr></thead>
         <tbody>{data.items.map(x=><tr key={x.id}>
           <td><button className="work-title" onClick={()=>onTrace(x.id)}>{x.title}</button></td>
-          <td>{states[x.status]?.[en?1:0]||x.status}</td>
+          <td>{states[x.status]?.[en?1:0]||x.status}<br/><small className="wb-muted">{t('返工要求','Revision requests')} {x.revision_requests??t('未知','Unknown')}</small></td>
           <td>{employees.find(e=>e.id===x.employee)?.definition.name||x.employee||'—'}<br/><small className="wb-muted">{departments.find(d=>d.id===x.department_id)?.name||x.department_id||'—'}</small></td>
           <td>{x.status==='completed'?duration(x.elapsed_seconds,en):'—'}</td>
           <td>{x.takeover_pending?t('待确认','Pending'):x.taken_over?t('已接管','Taken over'):t('无','None')}</td>

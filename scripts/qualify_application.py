@@ -19,7 +19,7 @@ SUITES = {
                   "test_memberships", "test_employee_preparation", "test_job_assignment",
                   "test_employee_batch", "test_directory",
                   "test_oidc_login", "test_oidc_renewal", "test_workitems", "test_rework",
-                  "test_groups", "test_interventions", "test_compensations", "test_work_api", "test_intervention_api", "test_authorization", "test_spaces", "test_knowledge"],
+                  "test_groups", "test_interventions", "test_compensations", "test_work_api", "test_work_operations", "test_intervention_api", "test_authorization", "test_spaces", "test_knowledge"],
     },
     "directory-bridge": {
         "module": "dios_directory.mapping",

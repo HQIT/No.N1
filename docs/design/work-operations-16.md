@@ -4,6 +4,8 @@
 
 权限与 `GET /work-items` 相同：沿用 `admin/reader` 角色及部门读取范围，汇总和明细只包含调用者可见的工作。筛选参数同为 `q/status/employee/department_id`，`offset/limit` 仅作用于明细，汇总覆盖全部筛选结果。按 `status` 筛选会同时改变各比率的分母。
 
+查询与 CSV 导出均支持可选参数 `attention=true`，用于主管复核。结果仅含有 Run 记录，且状态为 `execution_failed/takeover_pending/awaiting_human/dispatching/unknown` 或 `takeover_pending` 标记为真的工作。该条件与其他筛选叠加，先于汇总、分页和导出生效，此时 `untraced_work` 为 0；首次派发尚无 `run_id` 的工作不在其中。默认 `false`，结果与原接口一致。
+
 ## 运营页面
 
 `/governance` 展示汇总指标与分页明细，支持按标题或编号、状态、员工、部门筛选。明细列出各轮 `run_id`，并可打开对应的工作详情。费用显示为未知。
@@ -21,11 +23,13 @@
 | `elapsed.measured/unknown` | 已完成工作中，起止事件齐全 / 缺失或时间倒置的数量 |
 | `takeover.rate` | 在有 Run 的轮次中确认过人工接管的工作数 / `traced_work`；交回员工后仍计入 |
 | `takeover.pending` | 接管待确认的工作数，不计入接管率 |
+| `items[].revision_requests` | 该工作各轮已记录的人工退回次数，即 `human_decision` 事件中 `decision=reject` 的数量；自动完成和失败重试不计入 |
+| `rework.works` | `revision_requests` 大于 0 的 `traced_work` 数量 |
 | `cost` | 固定为 `status=unknown, value=null`；现有工作记录没有费用事实 |
 
 比率取值 0 至 1，分母为零时返回 `null`。完成时间取 No.N+1 记录完成的时刻；执行状态由显式刷新更新，刷新延迟会计入用时。
 
-`items` 逐项返回工作标识、状态、员工、部门、各轮 `run_id`、用时、接管标记和费用，可据此复核汇总。
+`items` 逐项返回工作标识、状态、员工、部门、各轮 `run_id`、用时、接管标记、费用和人工退回次数，可据此复核汇总。
 
 ## CSV 导出
 

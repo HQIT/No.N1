@@ -100,6 +100,19 @@ class WorkOperationsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(summary['traced_work'],1)
         self.assertEqual(summary['takeover'],dict(taken_over=0,pending=0,rate=0))
 
+    async def test_revision_requests_count_recorded_human_rejections(self):
+        auto=await self.finish('auto');row=await self.start('manual','manual');self.runtime.state='succeeded'
+        for key in ('second','third'):
+            row=await self.action(row,'refresh');row=await self.action(row,'confirm',decision='reject',note='补充出处')
+            row=await self.action(row,'rework',key=key,goal='补充出处');row=await self.action(row,'dispatch')
+        row=await self.action(row,'refresh');row=await self.action(row,'confirm',decision='accept',note='已核实')
+        result=await self.req('GET','/work-operations')
+        self.assertEqual(result['summary']['rework'],dict(works=1))
+        self.assertEqual({x['id']:x['revision_requests'] for x in result['items']},{auto['id']:0,row['id']:2})
+        self.assertEqual({x['id']:x['revision_requests'] for x in await self.export()},{auto['id']:'0',row['id']:'2'})
+        hidden=await self.req('GET','/work-operations',who='scoped')
+        self.assertEqual(hidden['summary']['rework'],dict(works=0))
+
     async def export(self,query='',who='admin'):
         res=await self.http.get('/api/v1/work-operations/export'+query,
             headers={'Authorization':'Bearer '+(self.path/(who+'.token')).read_text()})
@@ -120,6 +133,37 @@ class WorkOperationsTests(unittest.IsolatedAsyncioTestCase):
                       '?employee=missing','?department_id='+self.dep,'?department_id='+self.other):
             expected=(await self.req('GET','/work-operations'+query))['items']
             self.assertEqual([x['id'] for x in await self.export(query)],[x['id'] for x in expected],query)
+        self.assertEqual(self.runtime.reads,reads)
+
+    async def test_attention_filters_before_summary_pages_and_export(self):
+        expected=set()
+        for state in ('execution_failed','takeover_pending','human_owned','dispatching','future_state'):
+            row=await self.start(state);expected.add(row['id'])
+            self.sql('UPDATE work_items SET state=? WHERE id=?',(state,row['id']))
+        flagged=await self.start('flagged');expected.add(flagged['id'])
+        self.sql("INSERT INTO work_takeovers VALUES (?,?,'{}','pending',NULL)",(flagged['id'],1))
+        for state in ('running','awaiting_confirmation','needs_revision','confirmed'):
+            row=await self.start(state);self.sql('UPDATE work_items SET state=? WHERE id=?',(state,row['id']))
+        draft=await self.create(key='draft')
+        self.sql("UPDATE work_items SET state='dispatching' WHERE id=?",(draft['id'],))
+        reads=self.runtime.reads
+        result=await self.req('GET','/work-operations?attention=true');summary=result['summary']
+        self.assertEqual({x['id'] for x in result['items']},expected)
+        self.assertEqual((result['total'],summary['traced_work'],summary['untraced_work']),(6,6,0))
+        self.assertEqual((summary['completion']['completed'],summary['takeover']['pending']),(0,1))
+        page=await self.req('GET','/work-operations?attention=true&limit=2&offset=2')
+        self.assertEqual((page['items'],page['total'],page['summary']),(result['items'][2:4],6,summary))
+        self.assertEqual([x['id'] for x in await self.export('?attention=true')],[x['id'] for x in result['items']])
+        default=await self.req('GET','/work-operations')
+        self.assertEqual((default['total'],default['summary']['untraced_work']),(10,1))
+        self.assertEqual(await self.req('GET','/work-operations?attention=false'),default)
+        self.assertEqual(len(await self.export()),10)
+        self.assertEqual((await self.req('GET','/work-operations?attention=true&status=completed'))['total'],0)
+        self.assertEqual((await self.req('GET','/work-operations?attention=true',who='scoped'))['total'],0)
+        self.sql('UPDATE non1_work_metadata SET department_id=? WHERE work_id=?',(self.other,flagged['id']))
+        scoped=await self.req('GET','/work-operations?attention=true',who='scoped')
+        self.assertEqual([x['id'] for x in scoped['items']],[flagged['id']])
+        self.assertEqual([x['id'] for x in await self.export('?attention=true',who='scoped')],[flagged['id']])
         self.assertEqual(self.runtime.reads,reads)
 
     async def test_export_keeps_unknown_values_and_run_trace(self):
