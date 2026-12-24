@@ -144,24 +144,24 @@ def install(router,state,actor,client):
                     reads.setdefault(key,(dict(binding),dict(ref),account,payload))
                 except isolated:pass
                 rows.append((row,payload,key))
-            limit=asyncio.Semaphore(4);locks={x[3]['source_id']:asyncio.Lock() for x in reads.values()}
-            async def read(account,payload):
-                async with locks[payload['source_id']],limit:
-                    try:
-                        c=client(account);source=await c.knowledge_source(payload['source_id'])
-                        obj=payload['object_ref']
-                        if 'selectors' not in payload or getattr(c,'download_checks_version',False) is not True:
-                            await c.object_version(obj['kind'],obj['id'],obj['version'])
-                        extra={'excerpts':await excerpts(c,payload)} if 'selectors' in payload else {}
-                        return 'available' if source['revision']==payload['source_revision'] and source['object_ref']==obj else 'source_updated',extra
-                    except isolated:return None
-            results=dict(zip(reads,await asyncio.gather(*(read(x[2],x[3]) for x in reads.values()),return_exceptions=True)))
-            for result in results.values():
-                if isinstance(result,BaseException):raise result
-            snapshots=[reads[key][:3] for key,result in results.items() if result]
-            for row,payload,key in rows:
-                state_value,extra=results.get(key) or ('unavailable',{});payload.update(extra)
-                items.append(dict(round_number=row['round_number'],invocation_id=row['invocation_id'],recorded_at=row['recorded_at'],state=state_value,**(payload if state_value!='unavailable' else {'source_id':row['source_id']})))
+        limit=asyncio.Semaphore(4);locks={x[3]['source_id']:asyncio.Lock() for x in reads.values()}
+        async def read(account,payload):
+            async with locks[payload['source_id']],limit:
+                try:
+                    c=client(account);source=await c.knowledge_source(payload['source_id'])
+                    obj=payload['object_ref']
+                    if 'selectors' not in payload or getattr(c,'download_checks_version',False) is not True:
+                        await c.object_version(obj['kind'],obj['id'],obj['version'])
+                    extra={'excerpts':await excerpts(c,payload)} if 'selectors' in payload else {}
+                    return 'available' if source['revision']==payload['source_revision'] and source['object_ref']==obj else 'source_updated',extra
+                except isolated:return None
+        results=dict(zip(reads,await asyncio.gather(*(read(x[2],x[3]) for x in reads.values()),return_exceptions=True)))
+        for result in results.values():
+            if isinstance(result,BaseException):raise result
+        snapshots=[reads[key][:3] for key,result in results.items() if result]
+        for row,payload,key in rows:
+            state_value,extra=results.get(key) or ('unavailable',{});payload.update(extra)
+            items.append(dict(round_number=row['round_number'],invocation_id=row['invocation_id'],recorded_at=row['recorded_at'],state=state_value,**(payload if state_value!='unavailable' else {'source_id':row['source_id']})))
         async with state(who) as (r,o,a):
             Board(r,o,a).get(work_id);k=Knowledge(r,o,a)
             for binding,ref,account in snapshots:
