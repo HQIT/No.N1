@@ -1,9 +1,12 @@
 import asyncio
 import json
 import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 import test_knowledge as knowledge
 import test_work_api as work
 from dios_sdk import WorkloadError
+from dios_workforce.cli import Client
 
 class CitationTests(unittest.IsolatedAsyncioTestCase):
     asyncSetUp=work.WorkApiTests.asyncSetUp
@@ -78,6 +81,53 @@ class CitationTests(unittest.IsolatedAsyncioTestCase):
         raw=original
         self.denied=True
         self.assertNotIn('excerpts',(await self.req('GET',url))['items'][0])
+
+    async def test_sdk_excerpts_replace_download_without_fallback(self):
+        url=await self.setup_receipt()
+        sha='sha256:'+'a'*64
+        position=dict(type='TextPositionSelector',start=5,end=9)
+        self.item.update(snapshot_id=sha,descriptor=dict(digest=sha),passages=[dict(text='周三归档',selector=position)])
+        downloads=[];calls=[];texts=['其他内容'];error=None;hook=None
+        async def blob(kind,id,version):
+            downloads.append(kind)
+            doc=dict(contract='dios.knowledge/v2',receipt_id='call1',read_mode='direct',items=[self.item])
+            return json.dumps(dict(content=[dict(type='text',text=json.dumps(doc))])).encode()
+        async def read(*args):
+            calls.append(args)
+            if hook:await hook()
+            if error:raise error
+            return texts
+        self.runtime.download_object=blob;self.runtime.knowledge_excerpts=read
+        await self.req('POST',url+'/refresh',{},status=409)
+        texts=['周三归档']
+        await self.req('POST',url+'/refresh',{})
+        self.assertEqual(calls[-1],(self.item['object_ref'],sha,[position]))
+        self.assertEqual((await self.req('GET',url))['items'][0]['excerpts'],texts)
+        self.revision=2;self.assertEqual((await self.req('GET',url))['items'][0]['state'],'source_updated')
+        self.revision=1;error=WorkloadError('OBJECT_ACCESS_DENIED')
+        self.assertEqual((await self.req('GET',url))['items'][0]['state'],'unavailable')
+        await self.req('POST',url+'/refresh',{},status=502)
+        error=None;count=len(calls)
+        self.item['descriptor']=dict(digest='sha256:'+'b'*64)
+        await self.req('POST',url+'/refresh',{},status=409)
+        self.item['descriptor']=dict(digest=sha);position['start']=9
+        await self.req('POST',url+'/refresh',{},status=409)
+        self.assertEqual(len(calls),count)
+        async def disable():
+            await self.req('PUT','/knowledge/'+self.binding['id'],dict(self.body,expected_version=1,enabled=False))
+        hook=disable
+        await self.req('GET',url,status=409)
+        self.assertNotIn('file',downloads)
+
+    async def test_client_exposes_excerpts_only_when_sdk_supports_them(self):
+        config=dict(base_url='http://test',token_file='unused')
+        read=Mock(return_value=['text'])
+        for sdk in (SimpleNamespace(),SimpleNamespace(knowledge_excerpts=read)):
+            with patch('dios_workforce.cli.load',return_value=b'test'),patch('dios_workforce.cli.TaskClient',return_value=sdk):
+                client=Client(config)
+            self.assertEqual(hasattr(client,'knowledge_excerpts'),hasattr(sdk,'knowledge_excerpts'))
+        self.assertEqual(await client.knowledge_excerpts({},'sha',[]),['text'])
+        read.assert_called_once_with({},'sha',[])
 
     async def test_persist_idempotency_and_current_access(self):
         url=await self.setup_receipt()

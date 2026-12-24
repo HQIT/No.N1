@@ -13,6 +13,13 @@ class Refresh(Strict):
 
 async def excerpts(client, payload):
     obj = payload['object_ref']
+    if hasattr(client, 'knowledge_excerpts'):
+        check(payload['snapshot_id'] == payload['descriptor']['digest'], 'KNOWLEDGE_SNAPSHOT_CHANGED')
+        for pos in payload['selectors']:
+            start, end = pos.get('start'), pos.get('end')
+            check(pos.get('type') == 'TextPositionSelector' and type(start) is int and type(end) is int
+                  and 0 <= start < end, 'KNOWLEDGE_LOCATION_INVALID')
+        return await client.knowledge_excerpts(obj, payload['snapshot_id'], payload['selectors'])
     raw = await client.download_object(obj['kind'], obj['id'], obj['version'])
     check('sha256:'+hashlib.sha256(raw).hexdigest() == payload['snapshot_id']
           == payload['descriptor']['digest'], 'KNOWLEDGE_SNAPSHOT_CHANGED')
