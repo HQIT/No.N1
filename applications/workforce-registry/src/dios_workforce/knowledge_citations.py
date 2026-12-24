@@ -1,4 +1,5 @@
 """Persist verified Runtime retrieval references by work round; no content cache."""
+import asyncio
 import hashlib
 import json,time
 from fastapi import Depends
@@ -114,10 +115,14 @@ def install(router,state,actor,client):
 
     @router.get('/work-items/{work_id}/knowledge')
     async def history(work_id:str,who=Depends(actor)):
+        from .access import AccessDenied
+        from .registry import RegistryError
+        isolated=(AccessDenied,RegistryError,WorkloadError,TimeoutError,OSError)
+        receipt=('run_id','attempt_id','session_id','result_object_ref')
         async with state(who) as (r,o,a):
-            Board(r,o,a).get(work_id);k=Knowledge(r,o,a);table(r);items=[];snapshots=[]
+            Board(r,o,a).get(work_id);k=Knowledge(r,o,a);table(r);items=[];rows=[];reads={}
             for row in r.db.execute('SELECT * FROM non1_work_citations WHERE work_id=? ORDER BY round_number,recorded_at',(work_id,)):
-                payload=json.loads(row['payload']);state_value='unavailable'
+                payload=json.loads(row['payload']);key=None
                 try:
                     binding=k.get(row['binding_id']);historical=None
                     if binding['owned']:
@@ -127,16 +132,26 @@ def install(router,state,actor,client):
                     else:check(binding['source_id']==payload['source_id'],'CITATION_SOURCE_CHANGED')
                     ref,account=k.reference(binding,version_link=historical['link_id'] if historical else None)
                     check(binding['enabled'],'KNOWLEDGE_BINDING_DISABLED');check(ref['employee_id']==payload['employee_id'],'CITATION_EMPLOYEE_CHANGED');check(payload['object_ref']==dict(kind=ref['object_kind'],id=ref['target_id'],version=ref['object_version']),'CITATION_REFERENCE_CHANGED')
-                    c=client(account);source=await c.knowledge_source(payload['source_id'])
-                    obj=payload['object_ref'];await c.object_version(obj['kind'],obj['id'],obj['version'])
-                    if 'selectors' in payload:
-                        payload['excerpts']=await excerpts(c,payload)
-                    snapshots.append((dict(binding),dict(ref),account))
-                    state_value='available' if source['revision']==payload['source_revision'] and source['object_ref']==obj else 'source_updated'
-                except Exception as exc:
-                    from .access import AccessDenied
-                    from .registry import RegistryError
-                    if not isinstance(exc,(AccessDenied,RegistryError,WorkloadError,TimeoutError,OSError)):raise
+                    # Receipt metadata differs per invocation but never affects the remote reads.
+                    key=encoded([binding['id'],binding['version'],ref,account,{x:v for x,v in payload.items() if x not in receipt}])
+                    reads.setdefault(key,(dict(binding),dict(ref),account,payload))
+                except isolated:pass
+                rows.append((row,payload,key))
+            limit=asyncio.Semaphore(4);locks={x[3]['source_id']:asyncio.Lock() for x in reads.values()}
+            async def read(account,payload):
+                async with locks[payload['source_id']],limit:
+                    try:
+                        c=client(account);source=await c.knowledge_source(payload['source_id'])
+                        obj=payload['object_ref'];await c.object_version(obj['kind'],obj['id'],obj['version'])
+                        extra={'excerpts':await excerpts(c,payload)} if 'selectors' in payload else {}
+                        return 'available' if source['revision']==payload['source_revision'] and source['object_ref']==obj else 'source_updated',extra
+                    except isolated:return None
+            results=dict(zip(reads,await asyncio.gather(*(read(x[2],x[3]) for x in reads.values()),return_exceptions=True)))
+            for result in results.values():
+                if isinstance(result,BaseException):raise result
+            snapshots=[reads[key][:3] for key,result in results.items() if result]
+            for row,payload,key in rows:
+                state_value,extra=results.get(key) or ('unavailable',{});payload.update(extra)
                 items.append(dict(round_number=row['round_number'],invocation_id=row['invocation_id'],recorded_at=row['recorded_at'],state=state_value,**(payload if state_value!='unavailable' else {'source_id':row['source_id']})))
         async with state(who) as (r,o,a):
             Board(r,o,a).get(work_id);k=Knowledge(r,o,a)

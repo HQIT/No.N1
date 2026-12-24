@@ -1,3 +1,4 @@
+import asyncio
 import json
 import unittest
 import test_knowledge as knowledge
@@ -58,6 +59,9 @@ class CitationTests(unittest.IsolatedAsyncioTestCase):
         await self.req('POST',url+'/refresh',{})
         item=(await self.req('GET',url))['items'][0]
         self.assertEqual(item['excerpts'],['周三归档'])
+        original,raw=raw,b'changed'
+        self.assertEqual((await self.req('GET',url))['items'][0]['state'],'unavailable')
+        raw=original
         self.denied=True
         self.assertNotIn('excerpts',(await self.req('GET',url))['items'][0])
 
@@ -70,6 +74,36 @@ class CitationTests(unittest.IsolatedAsyncioTestCase):
         self.denied=True;row=(await self.req('GET',url))['items'][0];self.assertEqual(row['state'],'unavailable');self.assertNotIn('provenance',row)
         await self.req('GET',url,who='scoped',status=403)
         await self.req('POST',url+'/refresh',{},who='reader',status=403)
+
+    async def test_history_shares_identical_reads_and_isolates_sources(self):
+        url=await self.setup_receipt()
+        space=await self.req('POST','/spaces/'+self.space['id']+'/links',dict(expected_version=self.space['version'],kind='object',target_id='document2',employee_id='employee',object_kind='file',object_version=1))
+        link=next(x['id'] for x in space['links'] if x['target_id']=='document2')
+        await self.req('POST','/knowledge',dict(self.body,name='source2',link_id=link,source_id='source2'))
+        items=[self.item,dict(self.item,source_id='source2',object_ref=dict(kind='file',id='document2',version=1))]
+        calls={id:dict(self.call,id=id,attempt_id='attempt-'+id,result_object_ref=dict(kind='artifact',id='receipt-'+id,version=1)) for id in ('call1','call2','call3')}
+        async def tools(run):return dict(items=list(calls.values()),at_limit=False)
+        async def tool(run,id):return calls[id]
+        async def blob(*args):return json.dumps(dict(content=[dict(type='text',text=json.dumps(dict(contract='dios.knowledge/v1',items=items)))])).encode()
+        self.runtime.tools=tools;self.runtime.tool=tool;self.runtime.download_object=blob
+        self.assertEqual((await self.req('POST',url+'/refresh',{}))['recorded'],6)
+        reads=[];active=peak=0;denied=False
+        async def source(id):
+            nonlocal active,peak
+            reads.append(id);active+=1;peak=max(peak,active)
+            await asyncio.sleep(0.01);active-=1
+            if denied and id=='source2':raise WorkloadError('OBJECT_ACCESS_DENIED')
+            return dict(revision=1,object_ref=next(x['object_ref'] for x in items if x['source_id']==id))
+        self.runtime.knowledge_source=source
+        rows=(await self.req('GET',url))['items']
+        expected=[(call,id) for call in calls for id in ('source','source2')]
+        self.assertEqual([(x['invocation_id'],x['source_id']) for x in rows],expected)
+        self.assertEqual([x['attempt_id'] for x in rows],['attempt-'+call for call,_ in expected])
+        self.assertTrue(all(x['state']=='available' for x in rows))
+        self.assertEqual(sorted(reads),['source','source2']);self.assertEqual(peak,2)
+        denied=True;rows=(await self.req('GET',url))['items']
+        self.assertEqual([x['state'] for x in rows],['available','unavailable']*3)
+        self.assertEqual(len(reads),4)
 
     async def test_missing_receipt_and_invalid_result_never_persist(self):
         url=await self.setup_receipt();self.call['result_object_ref']=None
