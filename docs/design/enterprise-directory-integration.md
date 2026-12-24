@@ -54,7 +54,7 @@ flowchart LR
 
 ### 协议与字段契约
 
-本切片作为 SCIM 2.0 **只读客户端**，使用 RFC 7643 / RFC 7644 的 `/ServiceProviderConfig`、`/Users`、`/Groups`，以 `application/scim+json` 读取。配置端点使用 HTTPS；HTTP 仅允许本机回环测试。Bearer 凭据由部署管理员以私有文件提供，文件属主必须为运行用户、权限 0600，连接不跟随重定向。无需 PATCH、Bulk、过滤、排序和 ETag 支持；探测结果随预览返回。这些可选能力不参与本次同步正确性判断。
+本切片作为 SCIM 2.0 **只读客户端**，使用 RFC 7643 / RFC 7644 的 `/ServiceProviderConfig`、`/Users`、`/Groups`，以 `application/scim+json` 读取。配置端点使用 HTTPS；HTTP 仅允许本机回环测试。默认 Bearer 凭据（配置 `basic_username` 时为 HTTP Basic 密码）由部署管理员以私有文件提供，文件属主必须为运行用户、权限 0600，连接不跟随重定向。无需 PATCH、Bulk、过滤、排序和 ETag 支持；探测结果随预览返回。这些可选能力不参与本次同步正确性判断。
 
 | 标准字段 | No.N+1 映射 |
 |---|---|

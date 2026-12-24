@@ -221,6 +221,45 @@ class SyncTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaisesRegex(ValueError, code): await client.read("Users", "u1")
             finally: await client.close()
 
+    async def test_directory_client_basic_auth_and_bearer_default_without_fallback(self):
+        import base64
+        import httpx
+        from dios_directory.directory import DirectoryClient, PROVIDER
+        from dios_directory.mapping import GROUP, LIST, USER
+        seen, status = [], 200
+        def handler(request):
+            seen.append((request.method, request.headers.get("Authorization")))
+            if status != 200: return httpx.Response(status, headers={"WWW-Authenticate": "Bearer"})
+            kind = request.url.path.rsplit("/", 1)[-1]
+            if kind == "ServiceProviderConfig":
+                return httpx.Response(200, json={"schemas": [PROVIDER], **{k: {"supported": False}
+                    for k in ("patch", "bulk", "filter", "changePassword", "sort", "etag")}})
+            row = ({"schemas": [USER], "id": "u1", "displayName": "User", "active": True} if kind == "Users"
+                   else {"schemas": [GROUP], "id": "g1", "displayName": "Group", "members": [{"value": "u1"}]})
+            return httpx.Response(200, json={"schemas": [LIST], "Resources": [row], "totalResults": 1})
+        async def snapshot(config):
+            client = DirectoryClient(config, transport=httpx.MockTransport(handler))
+            try: return await client.snapshot()
+            finally: await client.close()
+
+        self.assertEqual((await snapshot(self.config))["groups"]["g1"]["members"], ["u1"])
+        self.assertEqual(seen, [("GET", "Bearer fixture-token")] * 5)
+        seen.clear(); self.token.write_text("fixture pass:word\n")
+        basic = dict(self.config, basic_username="reader")
+        expected = ("GET", "Basic " + base64.b64encode(b"reader:fixture pass:word").decode())
+        self.assertEqual(list((await snapshot(basic))["users"]), ["u1"])
+        self.assertEqual(seen, [expected] * 5)
+        seen.clear(); status = 401
+        with self.assertRaisesRegex(ValueError, "SCIM_AUTH_DENIED"): await snapshot(basic)
+        self.assertEqual(seen, [expected])
+        seen.clear(); self.token.write_text("fixture-token")
+        for username in (None, "", "a:b", "a\n", 1):
+            with self.assertRaisesRegex(ValueError, "INVALID_SCIM_CREDENTIAL"):
+                await snapshot(dict(self.config, basic_username=username))
+        self.token.chmod(0o644)
+        with self.assertRaisesRegex(ValueError, "PRIVATE_FILE_PERMISSIONS_REQUIRED"): await snapshot(basic)
+        self.assertEqual(seen, [])
+
     async def test_runtime_command_retains_lock_after_parent_releases_it(self):
         from dios_directory.sync import RuntimeCLI
         owner = Journal(self.state)

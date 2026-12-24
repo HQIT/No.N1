@@ -60,11 +60,20 @@ class ScimClient:
         require(type(self.timeout) in (int, float) and 0 < self.timeout <= 30, "INVALID_TIMEOUT")
         self.missing = config.get("missing_resources", "reject")
         require(self.missing in {"reject", "disable"}, "INVALID_MISSING_RESOURCE_POLICY")
-        try: token = private_file(config["token_file"], 16384).decode("ascii").strip()
+        headers, auth = {"Accept": "application/scim+json"}, None
+        basic = "basic_username" in config  # Present but invalid must fail, never fall back to Bearer.
+        try: token = private_file(config["token_file"], 16384).decode("utf-8" if basic else "ascii")
         except UnicodeError: raise SyncError("INVALID_SCIM_CREDENTIAL") from None
-        require(bool(token) and not any(c.isspace() for c in token), "INVALID_SCIM_CREDENTIAL")
-        self.client = httpx.AsyncClient(headers={"Authorization": "Bearer " + token,
-            "Accept": "application/scim+json"}, trust_env=False, follow_redirects=False,
+        if basic:
+            username, password = config["basic_username"], token.removesuffix("\n").removesuffix("\r")
+            require(isinstance(username, str) and 0 < len(username) <= 256 and ":" not in username
+                    and username.isprintable() and bool(password) and password.isprintable(), "INVALID_SCIM_CREDENTIAL")
+            auth = httpx.BasicAuth(username, password)
+        else:
+            token = token.strip()
+            require(bool(token) and not any(c.isspace() for c in token), "INVALID_SCIM_CREDENTIAL")
+            headers["Authorization"] = "Bearer " + token
+        self.client = httpx.AsyncClient(headers=headers, auth=auth, trust_env=False, follow_redirects=False,
             timeout=self.timeout, transport=transport)
 
     async def close(self):
