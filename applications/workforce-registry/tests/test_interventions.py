@@ -40,6 +40,17 @@ class InterventionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.work.history('request')['rounds']),2)
         self.assertEqual(self.work.history('request')['takeovers'][0]['status'],'handed_back')
 
+    async def test_stale_identity_rejected_before_cancel(self):
+        await self.prepare();row=await self.work.dispatch('request',self.client,expected_version=2)
+        cancels=[]
+        async def get(run):return dict(id=run,state='running',version=3,cancel_requested=False)
+        async def cancel(run,**kwargs):cancels.append(run);return dict(id=run,state='cancelled')
+        self.reviewer.get=get;self.client.cancel=cancel;self.client.owner['actor']='actor:stale'
+        with self.assertRaisesRegex(RegistryError,'EMPLOYEE_IDENTITY_MISMATCH'):
+            await Interventions(self.work).takeover('request',self.reviewer,self.client,'人工检查','take-one',expected_version=3)
+        self.assertEqual(cancels,[])
+        self.assertEqual(self.work.get('request'),dict(row,state='takeover_pending',version=4))
+
     async def test_approval_sync_failure_partial_and_stale_data_preserve_history(self):
         await self.prepare();row=await self.work.dispatch('request',self.client,expected_version=2);control=Interventions(self.work)
         item=dict(id='call-1',run_id=row['run_id'],attempt_id='attempt',session_id='session',tool_id='search',
