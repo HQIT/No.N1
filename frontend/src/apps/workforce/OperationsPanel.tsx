@@ -6,7 +6,7 @@ import {duration,operationsPath,percent,states} from './workModel';
 import './work-panel.css';
 
 type Api=<T>(path:string,body?:unknown,method?:string)=>Promise<T>;
-type Item={id:string;title:string;status:string;employee:string|null;department_id:string|null;runs:{round_number:number;run_id:string}[];elapsed_seconds:number|null;taken_over:boolean;takeover_pending:boolean;revision_requests?:number|null};
+type Item={id:string;title:string;status:string;employee:string|null;department_id:string|null;runs:{round_number:number;run_id:string;reported_cost?:{amount:string;unit:string;attempt_id:string;sequence:number;recorded_at:number}|null}[];elapsed_seconds:number|null;taken_over:boolean;takeover_pending:boolean;revision_requests?:number|null};
 type Operations={summary:{traced_work:number;untraced_work:number;completion:{completed:number;rate:number|null};elapsed:{measured:number;unknown:number;average_seconds:number|null};takeover:{taken_over:number;pending:number;rate:number|null};rework?:{works?:number|null}|null};items:Item[];total:number;offset:number;limit:number};
 
 export default function OperationsPanel({api,en,employees,departments,refreshSignal,onTrace}:{api:Api;en:boolean;employees:Employee[];departments:{id:string;name:string}[];refreshSignal:unknown;onTrace:(id:string)=>void}){
@@ -52,18 +52,18 @@ export default function OperationsPanel({api,en,employees,departments,refreshSig
         <article className="wb-card"><span>{t('完成率','Completion rate')}</span><strong>{percent(summary.completion.rate)}</strong><small className="wb-muted">{summary.completion.completed} / {summary.traced_work}</small></article>
         <article className="wb-card"><span>{t('平均用时','Average elapsed')}</span><strong>{duration(summary.elapsed.average_seconds,en)}</strong><small className="wb-muted">{t('已计量','Measured')} {summary.elapsed.measured} · {t('未知','Unknown')} {summary.elapsed.unknown}</small></article>
         <article className="wb-card"><span>{t('人工接管率','Takeover rate')}</span><strong>{percent(summary.takeover.rate)}</strong><small className="wb-muted">{summary.takeover.taken_over} / {summary.traced_work} · {t('待确认','Pending')} {summary.takeover.pending}</small></article>
-        <article className="wb-card"><span>{t('费用','Cost')}</span><strong>{t('未知','Unknown')}</strong><small className="wb-muted">{t('暂无费用数据','No cost data')}</small></article>
+        <article className="wb-card"><span>{t('费用','Cost')}</span><strong>{t('未知','Unknown')}</strong><small className="wb-muted">{t('会话快照不汇总','Session snapshots are not totaled')}</small></article>
       </div>
       <p className="wb-muted">{t('有执行记录的工作','Work with runs')} {summary.traced_work} · {t('无执行记录，未计入比率','Without runs, excluded from rates')} {summary.untraced_work} · {t('有人工返工要求的工作','Work with revision requests')} {summary.rework?.works??t('未知','Unknown')}</p>
       {!data.items.length?<EmptyState title={t('暂无运营记录','No operations records')} description={t('当前筛选下没有已执行的工作。','No executed work matches the current filters.')}/>:<div className="org-detail"><div className="org-table-wrap"><table>
-        <thead><tr><th>{t('工作','Work')}</th><th>{t('状态','Status')}</th><th>{t('员工 / 部门','Employee / department')}</th><th>{t('用时','Elapsed')}</th><th>{t('人工接管','Takeover')}</th><th>{t('费用','Cost')}</th><th>{t('执行追溯','Run trace')}</th></tr></thead>
+        <thead><tr><th>{t('工作','Work')}</th><th>{t('状态','Status')}</th><th>{t('员工 / 部门','Employee / department')}</th><th>{t('用时','Elapsed')}</th><th>{t('人工接管','Takeover')}</th><th>{t('会话报告费用（未对账）','Reported session cost (unreconciled)')}</th><th>{t('执行追溯','Run trace')}</th></tr></thead>
         <tbody>{data.items.map(x=><tr key={x.id}>
           <td><button className="work-title" onClick={()=>onTrace(x.id)}>{x.title}</button></td>
           <td>{states[x.status]?.[en?1:0]||x.status}<br/><small className="wb-muted">{t('返工要求','Revision requests')} {x.revision_requests??t('未知','Unknown')}</small></td>
           <td>{employees.find(e=>e.id===x.employee)?.definition.name||x.employee||'—'}<br/><small className="wb-muted">{departments.find(d=>d.id===x.department_id)?.name||x.department_id||'—'}</small></td>
           <td>{x.status==='completed'?duration(x.elapsed_seconds,en):'—'}</td>
           <td>{x.takeover_pending?t('待确认','Pending'):x.taken_over?t('已接管','Taken over'):t('无','None')}</td>
-          <td>{t('未知','Unknown')}</td>
+          <td>{x.runs.map(r=><div key={r.round_number}><small>{t('第','Round ')}{r.round_number}{t('轮','')} · {r.reported_cost?`${r.reported_cost.amount} ${r.reported_cost.unit} · ${new Date(r.reported_cost.recorded_at*1000).toLocaleString()}`:t('未知','Unknown')}</small></div>)}</td>
           <td>{x.runs.map(r=><div key={r.round_number}><small>{t('第','Round ')}{r.round_number}{t('轮','')} · <code>{r.run_id}</code></small></div>)}<button onClick={()=>onTrace(x.id)}>{t('查看工作与成果','View work & results')}</button></td>
         </tr>)}</tbody>
       </table></div></div>}

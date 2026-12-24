@@ -8,7 +8,7 @@
 
 ## 运营页面
 
-`/governance` 展示汇总指标与分页明细，支持按标题或编号、状态、员工、部门筛选。明细列出各轮 `run_id`，并可打开对应的工作详情。费用显示为未知。
+`/governance` 展示汇总指标与分页明细，支持按标题或编号、状态、员工、部门筛选。明细列出各轮 `run_id`，并可打开对应的工作详情。费用列逐个 Run 显示会话报告费用（未对账），总费用显示为未知。
 
 “导出 CSV”以当前筛选请求 `GET /api/v1/work-operations/export`，沿用页面登录凭据，不带分页参数。响应类型须为 `text/csv`。
 
@@ -25,7 +25,10 @@
 | `takeover.pending` | 接管待确认的工作数，不计入接管率 |
 | `items[].revision_requests` | 该工作各轮已记录的人工退回次数，即 `human_decision` 事件中 `decision=reject` 的数量；自动完成和失败重试不计入 |
 | `rework.works` | `revision_requests` 大于 0 的 `traced_work` 数量 |
-| `cost` | 固定为 `status=unknown, value=null`；现有工作记录没有费用事实 |
+| `items[].runs[].reported_cost` | 该 Run 最近一次观测中最新的会话累计费用快照，由 Agent 报告、尚未对账；含 `amount/unit/attempt_id/sequence/recorded_at`，缺失或格式无效时为 `null` |
+| `cost` | 固定为 `status=unknown, value=null`；会话快照不跨 Run 相加 |
+
+费用快照在刷新工作状态时取自同一次 Run 响应的 `model_usage`，随 `observed` 事件保存，与成果证据分开。仅费用变化时追加事件，工作版本不变。最新快照按 `recorded_at`、`sequence` 确定；其费用无效时显示未知，不回退到旧快照。
 
 比率取值 0 至 1，分母为零时返回 `null`。完成时间取 No.N+1 记录完成的时刻；执行状态由显式刷新更新，刷新延迟会计入用时。
 
@@ -37,10 +40,10 @@
 
 - 文件为带 BOM 的 UTF-8 CSV，列名与 `items` 字段相同，响应为 `Cache-Control: no-store`。
 - 空值写为 `unknown`，包括未完成工作的用时和全部费用；布尔值写为 `true/false`。
-- `runs` 列为 JSON 数组，保留各轮 `round_number` 与 `run_id`。
+- `runs` 列为 JSON 数组，保留各轮 `round_number`、`run_id` 与 `reported_cost`。
 - 文本以 `=`、`+`、`-`、`@`（含全角形式及前置空白）或制表符、换行符开头时，前面加单引号，防止电子表格执行公式。
 
 ## 后续工作
 
-- DiOS 公开 SDK 提供费用事实后接入费用指标。
+- DiOS 提供已对账费用后接入总费用指标。
 - 时间范围筛选与趋势；数据量增大后评估索引和聚合查询。

@@ -5,6 +5,7 @@ import json
 import unittest
 from dios_workforce.registry import Registry
 from dios_workforce.work_operations import cell
+from dios_workforce.workitems import reported_cost
 import test_intervention_api as hil
 import test_work_api as work
 
@@ -45,7 +46,7 @@ class WorkOperationsTests(unittest.IsolatedAsyncioTestCase):
         for who in ('admin','reader'):
             result=await self.req('GET','/work-operations',who=who)
             self.assertEqual([x['id'] for x in result['items']],[row['id']])
-            self.assertEqual(result['items'][0]['runs'],[dict(round_number=1,run_id=row['run_id'])])
+            self.assertEqual(result['items'][0]['runs'],[dict(round_number=1,run_id=row['run_id'],reported_cost=None)])
         for path in ('/work-operations','/work-operations?department_id='+self.dep):
             hidden=await self.req('GET',path,who='scoped')
             self.assertEqual((hidden['total'],hidden['items']),(0,[]))
@@ -175,7 +176,33 @@ class WorkOperationsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rows[second['id']]['elapsed_seconds'],'unknown')
         for row in (first,second):
             self.assertEqual((rows[row['id']]['completed'],rows[row['id']]['cost']),('true','unknown'))
-            self.assertEqual(json.loads(rows[row['id']]['runs']),[dict(round_number=1,run_id=row['run_id'])])
+            self.assertEqual(json.loads(rows[row['id']]['runs']),[dict(round_number=1,run_id=row['run_id'],reported_cost=None)])
+
+    async def test_reported_cost_keeps_latest_snapshot_without_totals(self):
+        def usage(*items):return dict(evidence_level='agent_reported',settlement='unreconciled',items=list(items))
+        def item(sequence,amount,**extra):
+            return dict(dict(kind='acp_session',quality='reported',aggregation='session_snapshot',attempt_id='attempt-1',
+                sequence=sequence,recorded_at=100+sequence,values=dict(cost=dict(amount=amount,unit='USD',note='drop'))),**extra)
+        row=await self.start('cost');original=self.runtime.get
+        async def get(id):return dict(await original(id),model_usage=self.usage)
+        self.runtime.get=get
+        self.usage=usage(item(2,'0.25'),item(1,'0.10'));version=row['version']
+        row=await self.action(row,'refresh');self.assertEqual(row['version'],version)
+        expected=dict(amount='0.25',unit='USD',attempt_id='attempt-1',sequence=2,recorded_at=102)
+        reads=self.runtime.reads;result=await self.req('GET','/work-operations')
+        self.assertEqual(result['items'][0]['runs'][0]['reported_cost'],expected)
+        self.assertEqual(json.loads((await self.export())[0]['runs'])[0]['reported_cost'],expected)
+        self.assertEqual((result['items'][0]['cost'],result['summary']['cost']),(None,dict(status='unknown',value=None)))
+        self.assertEqual(self.runtime.reads,reads)
+        for bad in (None,[],dict(items={}),usage(None),dict(usage(item(3,'1')),settlement='settled'),usage(item(3,1.5)),
+                    usage(item(3,'NaN')),usage(item(3,'9'*99)),usage(item(3,'1',attempt_id=[])),usage(item(True,'1')),
+                    usage(item(3,'1',recorded_at='bad')),usage(item(3,'1',values=dict(cost=dict(amount='1',unit='usd!')))),
+                    usage(item(2,'0.25'),item(3,'-1'))):
+            self.assertIsNone(reported_cost(dict(model_usage=bad)),bad)
+        self.usage=usage(item(3,'bad'));self.runtime.state='succeeded'
+        row=await self.action(row,'refresh');self.assertEqual(row['status'],'completed')
+        self.assertNotIn('reported_cost',row['evidence'])
+        self.assertIsNone((await self.req('GET','/work-operations'))['items'][0]['runs'][0]['reported_cost'])
 
     async def test_export_neutralizes_formulas_and_quotes_text(self):
         titles=['=HYPERLINK("http://x","a")','普通,"引号"\n=1+1']

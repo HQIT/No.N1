@@ -26,10 +26,12 @@ def export_csv(items):
 
 
 def summarize(b,views,attention=False):
-    db=b.r.db;started={};ended={};revisions={};items=[];untraced=0
+    db=b.r.db;started={};ended={};revisions={};costs={};items=[];untraced=0
     for x in db.execute("""SELECT work_id,kind,details,created FROM work_events
-            WHERE kind IN ('dispatched','completion_condition_met','human_decision') ORDER BY sequence"""):
+            WHERE kind IN ('dispatched','observed','completion_condition_met','human_decision') ORDER BY sequence"""):
         if x['kind']=='dispatched':started.setdefault(x['work_id'],x['created'])
+        elif x['kind']=='observed':
+            details=json.loads(x['details']);costs[details.get('run_id')]=details.get('reported_cost')
         else:
             decision=json.loads(x['details']).get('decision')
             if decision=='accept':ended[x['work_id']]=x['created']
@@ -37,7 +39,7 @@ def summarize(b,views,attention=False):
     for view in views:
         id=view['id']
         rounds=[json.loads(x[0]) for x in db.execute('SELECT snapshot FROM work_rounds WHERE work_id=? ORDER BY round_number',(id,))]
-        runs=[dict(round_number=x['round_number'],run_id=x['run_id']) for x in rounds+[view] if x['run_id']]
+        runs=[dict(round_number=x['round_number'],run_id=x['run_id'],reported_cost=costs.get(x['run_id'])) for x in rounds+[view] if x['run_id']]
         if not runs:
             if not attention:untraced+=1
             continue
