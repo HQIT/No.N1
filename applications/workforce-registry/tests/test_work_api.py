@@ -66,6 +66,42 @@ class WorkApiTests(unittest.IsolatedAsyncioTestCase):
         detail=await self.req('GET',f"/work-items/{row['id']}");self.assertIn('completion_condition_met',[x['kind'] for x in detail['events']])
         self.assertNotIn('human_decision',[x['kind'] for x in detail['events']])
 
+    async def test_answer_returns_verified_summary_only(self):
+        row=await self.running()
+        path=f"/work-items/{row['id']}/rounds/1/answer"
+        # IANA tzdb zone.tab (public domain)
+        summary='JP\t+353916+1394441\tAsia/Tokyo'
+        self.runtime.blob=json.dumps(dict(summary=summary,evidence=['internal'])).encode()
+        self.runtime.state='succeeded'
+        await self.action(row,'refresh')
+        self.assertEqual(await self.req('GET',path,who='reader'),{'summary':summary})
+        await self.req('GET',path,who='scoped',status=403)
+        self.runtime.bad=True
+        self.assertEqual((await self.req('GET',path,status=409))['error'],'ARTIFACT_INTEGRITY_FAILED')
+        self.runtime.artifact_kind='stdout'
+        self.assertEqual((await self.req('GET',path,status=409))['error'],'RESULT_EVIDENCE_REQUIRED')
+
+    async def test_answer_rechecks_employee_binding_after_download(self):
+        row=await self.running()
+        self.runtime.blob=b'{"summary":"Asia/Tokyo"}'
+        self.runtime.state='succeeded'
+        await self.action(row,'refresh')
+        async def reassign(run,id):
+            r=Registry(self.path/'state')
+            with r.db:r.db.execute("UPDATE non1_assignments SET account='other' WHERE employee='employee'")
+            r.close()
+            return self.runtime.blob
+        self.runtime.artifact=reassign
+        result=await self.req('GET',f"/work-items/{row['id']}/rounds/1/answer",status=409)
+        self.assertEqual(result,{'error':'WORK_ITEM_VERSION_CONFLICT'})
+
+    async def test_answer_without_summary_never_exposes_raw_output(self):
+        row=await self.running()
+        self.runtime.blob=b'{"evidence":["internal"]}'
+        self.runtime.state='succeeded'
+        await self.action(row,'refresh')
+        self.assertEqual(await self.req('GET',f"/work-items/{row['id']}/rounds/1/answer"),{'summary':None})
+
     async def test_manual_rework_retains_two_rounds_and_old_artifacts(self):
         row=await self.running('manual');self.runtime.state='succeeded';row=await self.action(row,'refresh')
         self.assertEqual(row['status'],'awaiting_review');row=await self.action(row,'confirm',decision='reject',note='补充出处')

@@ -40,6 +40,7 @@ sequenceDiagram
 | `POST /work-items/{id}/confirm` | `expected_version/decision/note`；decision 为 accept 或 reject，仅 manual 完成条件 |
 | `POST /work-items/{id}/rework` | `expected_version/key/goal`；退回后生成下一轮，等待显式派发 |
 | `POST /work-items/{id}/retry` | 同上；重新确认原 Run 已失败/取消才生成下一轮，保留失败快照 |
+| `GET /work-items/{id}/rounds/{number}/answer` | 按轮次检查员工访问权，从对应 Run 的唯一 result 读取并校验大小及摘要，仅返回 `summary` 正文。无可展示正文时返回 null，保留原文件下载 |
 | `GET /work-items/{id}/rounds/{number}/artifacts/{artifact_id}` | 根据该轮已校验的引用，经员工 SDK 权限重新读取并校验后下载 |
 
 创建请求示例：
