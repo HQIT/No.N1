@@ -20,9 +20,14 @@ def load(path, *, private=False):
 
 
 class Client:
+    # TaskClient.download_object checks object_version before reading and verifies the digest.
+    download_checks_version = True
     def __init__(self, config):
         token = load(config["token_file"], private=True).decode().strip()
         self.sdk = TaskClient(config["base_url"], token, required_contract="1")
+        # Exposed only when supported; the SDK verifies ref, digest, count and span lengths.
+        if hasattr(self.sdk, 'knowledge_excerpts'):
+            self.knowledge_excerpts = lambda *args: asyncio.to_thread(self.sdk.knowledge_excerpts, *args)
     async def identity(self): return await asyncio.to_thread(self.sdk.identity)
     async def publish_file(self, data, **kwargs):
         return await asyncio.to_thread(self.sdk.publish_file, data, **kwargs)
