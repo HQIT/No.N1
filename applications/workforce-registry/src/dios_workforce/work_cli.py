@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import json
+from pathlib import Path
 
 from dios_sdk import WorkloadError
 from .cli import Client, load
@@ -12,10 +13,37 @@ from .interventions import Interventions
 from .compensations import Compensations
 
 
+async def publication_check(item,accounts):
+    try:
+        sdk=Client(accounts[item['account']]).sdk
+        if not hasattr(sdk,'file_publication'):return dict(status='unsupported')
+        value=await asyncio.to_thread(sdk.file_publication,idempotency_key=item['upload_id'])
+        ref=value['ref'];descriptor=value['descriptor']
+        if (ref['kind']!='file' or not ref['id'] or ref['version']<1 or
+            not isinstance(value['blockers'],list) or not value['created_by'].startswith('publisher:') or
+            not descriptor['digest'].startswith('sha256:') or descriptor['size']<0):
+            return dict(status='unconfirmed')
+        status='remote_only'
+        if 'object_ref' in item:
+            if (ref!=item['object_ref'] or descriptor['digest']!='sha256:'+item['sha256'] or
+                descriptor['size']!=item['size']):return dict(status='mismatch')
+            status='matched'
+        return dict(status=status,object_ref=ref,digest=descriptor['digest'],size=descriptor['size'],
+                    publisher=value['created_by'],revision=value['lifecycle_revision'],blockers=value['blockers'])
+    except (OSError,ValueError,KeyError,TypeError,AttributeError,WorkloadError):
+        return dict(status='unconfirmed')
+
+
 async def run(args):
     if args.action=='unregistered-uploads':
         from .document_lifecycle import unregistered_uploads
-        return unregistered_uploads(args.state_dir)
+        if not args.verify_config:return unregistered_uploads(args.state_dir)
+        config=json.loads(load(args.verify_config,private=True))
+        if Path(config['state_dir']).resolve()!=Path(args.state_dir).resolve():raise RegistryError('STATE_DIR_MISMATCH')
+        view=unregistered_uploads(args.state_dir,include_pending=True)
+        for item in view['items']+view['pending']:
+            item['publication']=await publication_check(item,config['accounts'])
+        return view
     registry=Registry(args.state_dir)
     try:
         work=WorkItems(registry)
@@ -53,7 +81,8 @@ def main():
     parser=argparse.ArgumentParser(description='Upper-platform WorkItem and human confirmation')
     parser.add_argument('--state-dir',required=True)
     commands=parser.add_subparsers(dest='action',required=True)
-    commands.add_parser('unregistered-uploads',help='read-only inventory of stored uploads left unregistered after permission loss')
+    inventory=commands.add_parser('unregistered-uploads',help='read-only inventory of pending uploads')
+    inventory.add_argument('--verify-config',help='check publisher receipts with the private service configuration')
     for action in ('create','bind','dispatch','observe','confirm','rework','show','create-group','split','collect','review-group','takeover','reconcile-takeover','handback','sync-approvals','plan-compensation','confirm-compensation'):
         command=commands.add_parser(action);command.add_argument('--id',required=True)
         if action not in ('create','create-group','show'): command.add_argument('--expected-version',required=True,type=int)

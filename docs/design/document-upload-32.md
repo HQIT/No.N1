@@ -22,12 +22,15 @@ dios-workitem --state-dir /srv/workforce/state unregistered-uploads
 
 恢复权限后，由原操作者用原幂等键和相同内容重试即可完成登记，该项随后从清单消失。资料新版本若期间已变更，重试仍受版本冲突检查约束，未登记项继续保留。
 
-清理功能的前置条件是 DiOS 提供以下公开契约：
+### 按原发布账户核对
 
-- 按发布幂等键只读查询回执，返回发布主体、对象版本与摘要，用于判定 `unclassified_pending` 和核实归属。
-- 带条件的删除：服务端在同一事务内核对发布主体、发布幂等键、生命周期修订号，以及不存在其他授权、关系、知识来源或保留期，任一不符即拒绝。
+```bash
+dios-workitem --state-dir /srv/workforce/state unregistered-uploads --verify-config /srv/workforce/service.json
+```
 
-现有 SDK 的 `delete_object` 仅接受生命周期修订号、幂等键和原因；`object_policy`、`object_relations` 为独立读取，无法排除检查与删除之间新增的引用。
+私有服务配置中的状态目录必须与命令一致。使用每项原执行账户和原发布键调用 DiOS #110 的公开 SDK 方法 `file_publication`。已保存回执的 `items` 核对对象、版本、摘要和长度，返回 `matched` 或 `mismatch`。缺少本地回执的请求列在 `pending`，有远端回执时标为 `remote_only`，仍需原操作者核对。旧 SDK 显示 `unsupported`，失联或拒绝显示 `unconfirmed`。
+
+本地引用数和远端阻断项来自不同时间点。命令不写入登记记录，不触发删除。回收前需暂停相关登记、确认其他应用无引用，并由 DiOS 在事务内重新检查发布身份、授权、版本、保留期和关联关系。
 
 ## 版本与生命周期
 
