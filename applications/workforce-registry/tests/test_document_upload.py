@@ -49,11 +49,40 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
         await self.req('POST','/knowledge/uploads',self.payload,status=503)
         await self.req('POST','/knowledge/uploads',self.payload)
         self.assertEqual(seen[0],seen[1])
-    def inventory(self):
+    def inventory(self,*options):
         out=io.StringIO()
-        with patch('sys.argv',['dios-workitem','--state-dir',self.config['state_dir'],'unregistered-uploads']),redirect_stdout(out):
+        with patch('sys.argv',['dios-workitem','--state-dir',self.config['state_dir'],'unregistered-uploads',*options]),redirect_stdout(out):
             self.assertEqual(work_cli.main(),0)
         return json.loads(out.getvalue())
+    async def test_publication_check_is_read_only_and_requires_exact_receipt(self):
+        await self.setup_upload()
+        # IANA tzdb zone.tab (public domain).
+        self.payload['content_base64']=base64.b64encode(b'JP\t+353916+1394441\tAsia/Tokyo').decode()
+        publish=self.runtime.publish_file
+        async def revoke(data,**options):
+            result=await publish(data,**options)
+            self.config['operators'][0]['role']='reader'
+            return result
+        self.runtime.publish_file=revoke
+        await self.req('POST','/knowledge/uploads',self.payload,status=403)
+        before=await asyncio.to_thread(self.inventory)
+        item,=before['items']
+        config=self.path/'config.json';config.write_text(json.dumps(self.config));config.chmod(0o600)
+        async def status():
+            view=await asyncio.to_thread(self.inventory,'--verify-config',str(config))
+            return view['items'][0]['publication']['status']
+        with patch.object(work_cli,'Client') as client:
+            lookup=client.return_value.sdk.file_publication
+            lookup.return_value=dict(ref=item['object_ref'],descriptor=dict(digest='sha256:'+item['sha256'],size=item['size']),
+                                     blockers=['relation'],created_by='publisher:'+hashlib.sha256(b'JP').hexdigest(),lifecycle_revision=1)
+            self.assertEqual(await status(),'matched')
+            lookup.assert_called_once_with(idempotency_key=self.calls[0]['idempotency_key'])
+            lookup.return_value['descriptor']['size']+=1
+            self.assertEqual(await status(),'mismatch')
+            lookup.side_effect=TimeoutError()
+            self.assertEqual(await status(),'unconfirmed')
+            client.return_value.sdk.delete_file_publication.assert_not_called()
+        self.assertEqual(await asyncio.to_thread(self.inventory),before)
     async def test_permission_loss_after_publication_is_inventoried_until_replayed(self):
         for change in (dict(role='reader'),dict(department_ids=[self.other])):
             with self.subTest(change=change):

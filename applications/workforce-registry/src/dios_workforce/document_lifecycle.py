@@ -32,25 +32,35 @@ async def unregistered_on_denial(root,id,receipt):
         await asyncio.to_thread(_save_unregistered,root/'registry.sqlite',id,dict(receipt,reason=str(exc)))
         raise
 
-def unregistered_uploads(state_dir):
+def unregistered_uploads(state_dir,*,include_pending=False):
     """Offline operator inventory: read-only connection, no migration or remote call."""
     path=Path(state_dir)/'registry.sqlite'
     check(path.is_absolute() and path.is_file() and not path.is_symlink(),'INVALID_STATE_PATH')
     try:
         with closing(sqlite3.connect(path.as_uri()+'?mode=ro',uri=True)) as db:
             db.row_factory=sqlite3.Row
+            db.execute("BEGIN")
             tables={x[0] for x in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            if 'non1_document_uploads' not in tables:return dict(items=[],unclassified_pending=0)
-            pending=db.execute('SELECT COUNT(*) FROM non1_document_uploads WHERE result IS NULL').fetchone()[0]
-            if 'non1_unregistered_uploads' not in tables:return dict(items=[],unclassified_pending=pending)
-            items=[]
+            view=dict(items=[],unclassified_pending=0)
+            if include_pending:view['pending']=[]
+            if 'non1_document_uploads' not in tables:return view
+            if include_pending:
+                view['pending']=[dict(upload_id=id,account=account) for id,account in db.execute(
+                    'SELECT id,account FROM non1_document_uploads WHERE result IS NULL ORDER BY id')]
+            view['unclassified_pending']=db.execute('SELECT COUNT(*) FROM non1_document_uploads WHERE result IS NULL').fetchone()[0]
+            if 'non1_unregistered_uploads' not in tables:return view
+            items=view['items']
             for row in db.execute('''SELECT u.id,u.account,x.receipt,x.created_at FROM non1_unregistered_uploads x
                 JOIN non1_document_uploads u ON u.id=x.id WHERE u.result IS NULL ORDER BY x.created_at,x.id'''):
                 receipt=json.loads(row['receipt']);ref=receipt['object_ref']
                 links=sum(link.get('kind')=='object' and (link['object_kind'],link['target_id'],link['object_version'])==(ref['kind'],ref['id'],ref['version'])
                     for link in (json.loads(x[0]) for x in db.execute('SELECT payload FROM non1_space_links')))
                 items.append(dict(receipt,upload_id=row['id'],account=row['account'],recorded_at=row['created_at'],local_references=links))
-            return dict(items=items,unclassified_pending=pending-len(items))
+            view['unclassified_pending']-=len(items)
+            if include_pending:
+                known={item['upload_id'] for item in items}
+                view['pending']=[item for item in view['pending'] if item['upload_id'] not in known]
+            return view
     except sqlite3.Error:raise RegistryError('UPLOAD_INVENTORY_UNAVAILABLE') from None
 
 def remember(r,row,actor='migration',owned=None):
