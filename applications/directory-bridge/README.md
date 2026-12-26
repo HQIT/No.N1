@@ -71,6 +71,8 @@ PYTHONPATH=backend python -m app.runtime.cli --database-url "$DIOS_RUNTIME_DATAB
 }
 ```
 
+默认使用 Bearer Token。目录服务要求 HTTP Basic 时，增加 `"basic_username": "scim-reader"`，`token_file` 改存对应密码（UTF-8，忽略一个末尾换行）。用户名不得为空或含冒号、控制字符；配置无效或认证失败时直接报错，不回退到 Bearer。`DirectoryClient` 使用相同配置。
+
 运行环境提供 DiOS 管理 CLI 所需的数据库连接与 `PYTHONPATH`。执行身份必须已获管理授权；目录凭据不会进入命令参数、Runtime 输入或日志。HTTPS 启用服务器证书验证；HTTP 仅用于回环开发服务；禁止重定向及继承代理。每次请求有覆盖完整响应读取的时间与大小上限。
 
 ```bash
