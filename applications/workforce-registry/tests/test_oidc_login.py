@@ -117,6 +117,49 @@ class OIDCLoginTests(unittest.IsolatedAsyncioTestCase):
         self.client.cookies.set('non1_session', sid)
         self.assertEqual((await self.client.get('/api/v1/state')).status_code, 401)
 
+    async def test_grant_audit_uses_authenticated_subject(self):
+        from types import SimpleNamespace
+        from fastapi import HTTPException
+        from dios_workforce.authorization import Authorization, scim_group_id
+        from dios_workforce.directory import Directory
+        from dios_workforce.external_access import prepare_grant_set
+        from dios_workforce.organization import Organization
+        from dios_workforce.registry import Registry
+
+        await self.login()
+        session = (await self.client.get('/api/v1/auth/session')).json()
+        headers = {'origin': self.origin, 'x-csrf-token': session['csrf_token'], 'actor': 'untrusted'}
+        request = SimpleNamespace(method='PUT', cookies=self.client.cookies, headers=headers)
+        registry = Registry(self.root/'state')
+        self.addCleanup(registry.close)
+        organization = Organization(registry)
+        Directory(organization)
+        auth = Authorization(organization)
+        with registry.db:
+            registry.db.execute('INSERT INTO non1_directory_resources VALUES (?,?,?,?)',
+                                ('hr', 'groups', 'g/1', json.dumps(dict(name='group', members=[]))))
+        group = scim_group_id('hr', 'g/1')
+        auth.grant(group, dict(expected_version=0, grants=[dict(role='organization_admin', department_ids=[])]),
+                   session['actor'])
+        login = OIDCLogin(self.config)
+        async def prepare(actor):
+            return await prepare_grant_set(auth, login, request, actor=actor, group_id=group,
+                                           source='hr', resource='g/1', version=7)
+        payload = await prepare(session['actor'])
+        self.assertEqual(payload['operatorSubject'], self.subject)
+        self.assertEqual(payload['subject'], 'g/1')
+        self.assertEqual(payload['expectedVersion'], 7)
+        self.assertEqual(payload['items'], [dict(role='organization_admin', scope=dict(type='*', id='*'))])
+        with self.assertRaisesRegex(RegistryError, 'OIDC_ACTOR_MISMATCH'):
+            await prepare('untrusted')
+        headers['authorization'] = 'Bearer untrusted'
+        with self.assertRaisesRegex(RegistryError, 'OIDC_SESSION_REQUIRED'):
+            await prepare(session['actor'])
+        del headers['authorization'], headers['x-csrf-token']
+        with self.assertRaises(HTTPException) as denied:
+            await prepare(session['actor'])
+        self.assertEqual(denied.exception.status_code, 403)
+
     async def test_state_is_bound_to_browser_and_single_use(self):
         await self.start()
         cookie = self.client.cookies.get('non1_login')

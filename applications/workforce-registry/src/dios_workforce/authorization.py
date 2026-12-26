@@ -7,6 +7,10 @@ ROLES=[dict(id='organization_admin',name='组织管理员',operations=['read','m
        dict(id='department_admin',name='部门管理员',operations=['read','manage'],scope='departments'),
        dict(id='reader',name='只读成员',operations=['read'],scope='departments')]
 
+def scim_group_id(source, resource):
+    return 'scim-'+uuid5(NAMESPACE_URL,encoded([source,resource])).hex
+
+
 class Authorization:
     def __init__(self,o):
         self.o,self.db=o,o.db
@@ -26,7 +30,7 @@ class Authorization:
                 for uid in value.get('members',[]):
                     m=self.db.execute("SELECT local_id FROM non1_directory_ownership WHERE source=? AND kind='users' AND resource_id=?",(x['source'],uid)).fetchone()
                     if m:members.append(m[0])
-                rows.append(dict(id='scim-'+uuid5(NAMESPACE_URL,encoded([x['source'],x['resource_id']])).hex,name=value['name'],member_ids=members,active=True,version=0,source=x['source']))
+                rows.append(dict(id=scim_group_id(x['source'],x['resource_id']),name=value['name'],member_ids=members,active=True,version=0,source=x['source']))
         grants={x['group_id']:dict(grants=json.loads(x['grants']),grant_version=x['version']) for x in self.db.execute('SELECT * FROM non1_access_grants')}
         return [dict(x,**grants.get(x['id'],dict(grants=[],grant_version=0))) for x in rows]
 
