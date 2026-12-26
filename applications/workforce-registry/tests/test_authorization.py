@@ -72,11 +72,25 @@ class AuthorizationTests(unittest.IsolatedAsyncioTestCase):
         r.close()
         data=await self.req('GET','/authorization');g=next(g for g in data['groups'] if g['source']=='hr')
         self.assertEqual(g['member_ids'],[m['id']])
+        from dios_workforce.authorization import Authorization
+        from dios_workforce.external_access import mapped_group
+        from dios_workforce.registry import RegistryError
+        local = await self.group(m, [dict(role='reader', department_ids=[self.other])])
+        r = Registry(self.path/'state')
+        auth = Authorization(Organization(r))
+        self.assertEqual(mapped_group(auth, g['id'], 'hr', 'g/1')['id'], g['id'])
+        self.assertEqual(mapped_group(auth, local['id'], 'hr', 'g/1')['id'], local['id'])
+        with self.assertRaises(RegistryError):
+            mapped_group(auth, local['id'], 'other', 'g/1')
+        r.close()
+        await self.req('PUT','/authorization/groups/'+local['id']+'/grants',dict(expected_version=1,grants=[]))
         await self.req('PUT','/authorization/groups/'+g['id'],dict(name='不能覆盖',member_ids=[],expected_version=0),status=409)
         await self.req('PUT','/authorization/groups/'+g['id']+'/grants',dict(expected_version=0,grants=[dict(role='reader',department_ids=[self.other])]))
         await self.bind(m);await self.req('GET','/state',who='reader')
         r=Registry(self.path/'state')
         with r.db:r.db.execute("UPDATE non1_directory_resources SET payload=? WHERE source='hr' AND kind='groups'",(json.dumps(dict(name='目录用户组',members=[])),))
+        with self.assertRaisesRegex(RegistryError, 'ACCESS_GROUP_MEMBERS_MISMATCH'):
+            mapped_group(Authorization(Organization(r)), local['id'], 'hr', 'g/1')
         r.close();await self.req('GET','/state',who='reader',status=403)
 
     async def test_mapping_version_admin_and_scope_validation(self):
@@ -113,3 +127,33 @@ class AuthorizationTests(unittest.IsolatedAsyncioTestCase):
         detail=await self.req('GET','/work-items/'+row['id'],who='reader');self.assertTrue(detail['work_item']['read_only'])
         await self.req('POST','/work-items/'+row['id']+'/assign',dict(expected_version=row['version'],employee='employee'),who='reader',status=403)
         await self.req('PUT','/members/'+m['id'],dict(name=m['name'],department_id=self.other,memberships=[dict(department_id=self.other)],expected_version=m['version']),who='reader',status=403)
+
+
+class ExternalAccessTests(unittest.IsolatedAsyncioTestCase):
+    async def test_scoped_decisions_fail_closed(self):
+        import httpx
+        from dios_workforce.external_access import decision
+
+        allowed = dict(allowed=True, roles=['reader'], permissions=['non1.read'],
+                       capabilities=['non1.read', 'non1.manage'], grants=[])
+        async def run(response, write=False):
+            def transport(request):
+                self.assertEqual(request.url.path, '/v1/applications/non1/decisions')
+                self.assertEqual(json.loads(request.content), dict(issuer='https://idp.example.test',
+                    subject='stable-user-1', scope=dict(type='department', id='A'),
+                    permission='non1.manage' if write else 'non1.read'))
+                if isinstance(response, Exception):
+                    raise response
+                return response
+            async with httpx.AsyncClient(transport=httpx.MockTransport(transport), base_url='https://access.test') as client:
+                return await decision(client, issuer='https://idp.example.test',
+                                      subject='stable-user-1', department='A', write=write)
+
+        self.assertTrue(await run(httpx.Response(200, json=allowed)))
+        self.assertFalse(await run(httpx.Response(200, json=allowed), write=True))
+        for bad in (dict(allowed=False), dict(allowed=True), dict(allowed, allowed=1),
+                    dict(allowed, permissions=None), dict(allowed, allowed=False), []):
+            self.assertFalse(await run(httpx.Response(200, json=bad)))
+        for bad in (httpx.Response(503), httpx.Response(200, text='bad'),
+                    httpx.ReadTimeout('offline'), httpx.ConnectError('offline')):
+            self.assertFalse(await run(bad))

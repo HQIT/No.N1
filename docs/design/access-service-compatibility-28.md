@@ -18,7 +18,7 @@
 
 OIDC 的身份声明不代替资源权限。逐请求服务端授权、默认拒绝及安全处理失败沿用 [OIDC Core](https://openid.net/specs/openid-connect-core-1_0.html) 和 [OWASP Authorization](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)。部门兼任和工作空间归属属于 No.N+1 产品规则。
 
-## 字段与行为比较
+## 初始接口比较（#28）
 
 | 契约 | No.N+1 #10 | access-service | 接入要求 |
 | --- | --- | --- | --- |
@@ -34,15 +34,22 @@ OIDC 的身份声明不代替资源权限。逐请求服务端授权、默认拒
 | 故障 | 本地 SQLite 判定 | HTTP、PostgreSQL、可选 SCIM 依赖 | external 模式服务超时/503/响应缺字段拒绝受保护访问，不回退本地或合并 allow；当前尚未实现该客户端 |
 | 列表 | 各业务查询按可访问部门过滤 | 单次 decision 返回 grants、roles、permissions、capabilities | 列表映射需保持操作/范围配对，不能将跨范围 permission 并集作为列表可写权限 |
 
-管理 API 当前允许管理客户端操作多应用，并非现成的 No.N+1 专用管理凭据。普通 app 客户端可限定 appIds。正式接入前应在原服务落实管理客户端的目标应用限制，并验证跨应用拒绝。
+[管理客户端范围限制](https://github.com/SUGE2016/di-user-manager/pull/1)支持显式限定应用。未配置范围的旧管理客户端仍可跨应用操作，切换前须核对并停用不再需要的写入凭据。
 
 ## 最小 API 适配
 
-对单个已由服务端解析的资源，调用 `POST /v1/applications/non1/decisions`，传递可信 issuer、subject、具体 permission 与 `scope: {type: department, id: stable-department-id}`。业务对象到部门的映射来自 No.N+1 数据库。只接受布尔 `allowed: true`；全局 capabilities 或其他范围 grants 不可代替该结果。
+对单个已由服务端解析的资源，调用 `POST /v1/applications/non1/decisions`，传递可信 issuer、subject、具体 permission 与 `scope: {type: department, id: stable-department-id}`。业务对象到部门的映射来自 No.N+1 数据库。查询客户端要求成功响应中的 `allowed` 为布尔真，并在当前范围的 `permissions` 中找到请求的具体权限。全局 capabilities 不参与判定。超时、连接失败、非 200 或缺失契约字段均拒绝。
 
 初期只读契约验证，不开放授权写穿。未来启用 external 模式时，角色及授权以 access-service 为唯一来源，本地授权写入停用；本地保留成员、任职、对象归属和不可扩权的业务前置检查。每套部署显式选择 local 或 external，拒绝结果和服务故障均不自动切回 local。
 
-本地组兼容尚未解决：应由原服务支持经过验证的可信目录来源，或以客户已有 SCIM 组替换并明确映射。本轮不新增 No.N+1 SCIM 服务、不把每个本地成员机械展开为直接授权。
+## 组映射与授权对账（#26）
+
+`external_access.py` 仅用于判定查询与生成待核对的授权请求。当前业务入口仍使用 local，未接入外部写入。应用的任职、停用、对象归属和来源读取检查保持有效，执行授权继续由 DiOS 管理。
+
+- 由后端指定已确认的 SCIM 来源及组资源 ID，复用 `Authorization.groups()` 的稳定标识和成员映射。目录组仅允许映射自身。本地组需启用、成员完全一致，且目标组没有另一份授权。目录成员缺失映射或移组后拒绝生成。没有对应可信目录组的本地组须先解决来源。
+- 读取 [grant-set v1](https://github.com/SUGE2016/di-user-manager/blob/f5b0f635c549dc64c5f59e3816e0c2df6bf21f11/contracts/grant-set.v1.md) 的外部版本及完整集合。组织管理员对应全局范围，其他角色按部门逐条映射。组织管理员的 OIDC 会话、CSRF、实际操作者及权限均须核验，后端生成请求 ID。部署 Bearer 凭据不映射为个人。
+- [原服务的版本化写入](https://github.com/SUGE2016/di-user-manager/pull/2)使用单应用、单签发者管理客户端。版本由授权服务维护，独立于本地版本。发现 409 或响应不确定时须重新读取并对账。审计的操作者由可信后端提供，原服务从客户端配置取得名称和签发者。
+- 隔离 PostgreSQL 16 与 HTTP 联验覆盖整组写入、过期写入、撤销、管理客户端及操作者审计、目录不可用、部门读写分离和跨部门拒绝。身份使用既有 OIDC 测试夹具。目标环境的目录对应关系、全量授权矩阵和切换窗口仍须确认。
 
 ## 切换与回退条件
 
@@ -52,13 +59,13 @@ OIDC 的身份声明不代替资源权限。逐请求服务端授权、默认拒
 4. 切换窗口冻结授权配置写入、迁移并校验，显式启用唯一来源；保留审计和原数据备份。
 5. 外部判定故障时拒绝受保护访问并报告原因。管理员决定回退时先冻结写入，将切换后变更及撤权对账到本地；不得直接恢复已过时的允许记录。
 
-当前 live No.N+1 保持 local 模式；此方案未执行迁移、部署或授权服务修改。
+当前部署保持 local 模式。
 
 ## 单条授权撤销（#26）
 
 di-user-manager `ba3da16` 的 `POST /v1/applications/{app}/revoke-grant` 按主体类型、签发者、主体、角色及范围精确撤权。原服务 `test_exact_scope_and_kind` 在隔离 PostgreSQL 上验证了用户与组授权相互隔离、保留其他范围、通配范围撤销和重复撤销返回 `revoked=false`。这是路由函数与数据库联验，未经过网络。
 
-No.N+1 的本地授权保留版本冲突检查与实际操作者审计。外部接口尚缺带版本的原子授权更新、管理客户端应用限制和实际操作者传递。单条撤权不能保证并发修改时不会恢复旧授权。继续使用 local，切换前还需要核对组来源并完成失联拒绝与对账。
+No.N+1 的本地授权保留版本冲突检查与实际操作者审计。外部授权对账使用带版本的整组更新，精确撤权的本地提交独立于上面的服务 PR。
 
 ## 依赖成本与验证证据
 
