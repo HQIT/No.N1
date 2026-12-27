@@ -10,7 +10,7 @@
 
 - GET /api/v1/knowledge/{id}/index 查询当前版本，返回最近的 status、待确认标志 pending、观测错误 error 和当前可检索性 searchable。
 - POST 同一路径提交 expected_version。显式重试或重建还要提供 previous_operation_id，防止过期按钮创建另一轮。提交前持久化请求键，超时后使用原键确认。刷新仅读取，不自动重派。
-- 通过 DiOS SDK 0.1.24 和公开接口获取获准来源、对象版本、处理配置摘要及活动代次。旧 SDK 或未声明 index.submit / index.status 的服务保持未开放。已有的索引查询不引入具体模型。
+- 通过[锁定版本的 DiOS SDK](../../contracts/dios.lock.json) 和公开接口获取获准来源、对象版本、处理配置摘要及活动代次。旧 SDK 或未声明 index.submit / index.status 的服务保持未开放。已有的索引查询不引入具体模型。
 - 对账按资料版本链接与执行账户隔离。匹配发布回执和活动代次才开放检索。同版重建保留仍有效的旧代次。资料换版、归档或权限变化后拒绝迟到的回写。
 
 未部署持久索引 Provider 时，上传、下载与原有来源检索仍可用。启用持久索引后，构建与发布分别授权，候选试读成功且发布回执有效才可检索。
