@@ -235,6 +235,29 @@ class OIDCLoginTests(unittest.IsolatedAsyncioTestCase):
             failure = None
             self.assertEqual(len((await self.client.get('/api/v1/spaces')).json()['items']), 1)
 
+    async def test_local_inventory_without_access_service(self):
+        from runpy import run_path
+        compare = run_path(str(Path(__file__).resolve().parents[3]/'scripts/reconcile_access.py'))['compare']
+        await self.external_app()
+        config = dict(self.config, authorization_mode='local')
+        config.pop('access_service')
+        config['operators'] = [*config['operators'], dict(id='observer', role='reader', token_file='private'),
+                               dict(id='unbound', role='admin', oidc_subject='private')]
+        db = self.root/'state/registry.sqlite'
+        before = db.read_bytes()
+        with patch.object(httpx.AsyncHTTPTransport, 'handle_async_request', side_effect=AssertionError):
+            report = await compare(config, local_only=True)
+        self.assertEqual(db.read_bytes(), before)
+        self.assertEqual(report['queried'], 0)
+        self.assertEqual(report['blocked'], {'observer':'OIDC_REQUIRED', 'unbound':'NO_APPLICATION_ACCESS'})
+        self.assertEqual(report['bearer_disabled'], ['observer'])
+        self.assertTrue(report['local']['mapped-admin']['organization'])
+        group, = report['groups']
+        self.assertIn(report['bindings']['mapped-admin'], report['groups'][group]['members'])
+        self.assertEqual(report['grant_sets'][group]['grants'][0]['role'], 'organization_admin')
+        for value in ('private', self.subject, 'fixture-query'):
+            self.assertNotIn(value, json.dumps(report))
+
     async def test_external_organization_admin_readonly_reconciliation_and_local_write_lock(self):
         from runpy import run_path
         from dios_workforce.registry import Registry
