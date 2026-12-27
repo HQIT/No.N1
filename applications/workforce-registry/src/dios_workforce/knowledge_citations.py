@@ -145,14 +145,20 @@ def install(router,state,actor,client):
                 except isolated:pass
                 rows.append((row,payload,key))
         limit=asyncio.Semaphore(4);locks={x[3]['source_id']:asyncio.Lock() for x in reads.values()}
+        # Request-local reuse keeps SDK contract negotiation off the per-source path.
+        # Each client has one borrower and never crosses an execution account.
+        idle={}
         async def read(account,payload):
             async with locks[payload['source_id']],limit:
+                pool=idle.setdefault(account,[])
                 try:
-                    c=client(account);source=await c.knowledge_source(payload['source_id'])
+                    c=pool.pop() if pool else client(account)
+                    source=await c.knowledge_source(payload['source_id'])
                     obj=payload['object_ref']
                     if 'selectors' not in payload or getattr(c,'download_checks_version',False) is not True:
                         await c.object_version(obj['kind'],obj['id'],obj['version'])
                     extra={'excerpts':await excerpts(c,payload)} if 'selectors' in payload else {}
+                    pool.append(c)
                     return 'available' if source['revision']==payload['source_revision'] and source['object_ref']==obj else 'source_updated',extra
                 except isolated:return None
         results=dict(zip(reads,await asyncio.gather(*(read(x[2],x[3]) for x in reads.values()),return_exceptions=True)))

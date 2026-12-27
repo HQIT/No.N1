@@ -1,9 +1,11 @@
 """No.N+1 work records. DiOS owns execution and E2AG through the public SDK."""
+import hashlib
 import json
 import time
 from datetime import datetime
 from typing import Literal
 from fastapi import Depends, Query
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from .access import AccessDenied
 from .registry import check, digest, encoded, RegistryError
@@ -249,17 +251,45 @@ def install(router,state,actor,client):
             await b.work.rework(id,c,c,value.goal,value.key,expected_version=value.expected_version,retry_failed=True)
             b.audit(id,who,'retry-requested');return b.detail(id)
 
-    @router.get('/work-items/{id}/rounds/{number}/artifacts/{artifact_id}')
-    async def artifact(id:str,number:int,artifact_id:str,who=Depends(actor)):
-        from fastapi.responses import Response
-        import hashlib
+    async def authorized_round(who,id,number):
         async with state(who) as (r,o,access):
-            b=Board(r,o,access);history=b.detail(id)
+            history=Board(r,o,access).detail(id)
             row=next((x for x in history['rounds'] if x['round_number']==number),None)
             check(row is not None,'WORK_ROUND_NOT_FOUND')
             access.require_employee(o,row['employee'])
-            ref=next((x for x in (row.get('evidence') or {}).get('artifacts',[]) if x['id']==artifact_id),None)
-            check(ref is not None,'WORK_ARTIFACT_NOT_FOUND')
-            c=client(o.assignment(row['employee'])['account']);blob=await c.artifact(row['run_id'],artifact_id)
-            check(len(blob)==ref['size'] and hashlib.sha256(blob).hexdigest()==ref['digest'],'ARTIFACT_INTEGRITY_FAILED')
-            return Response(blob,media_type='application/octet-stream',headers={'Content-Disposition':'attachment; filename="result.bin"','Cache-Control':'no-store'})
+            return row,o.assignment(row['employee'])['account']
+
+    async def verified_artifact(who,id,number,artifact_id=None):
+        row,account=await authorized_round(who,id,number)
+        c=client(account)
+        if artifact_id is None:
+            check(row.get('evidence') and row['run_id'],'RESULT_EVIDENCE_REQUIRED')
+            run=await c.get(row['run_id'])
+            check(run['id']==row['run_id'],'RUN_IDENTITY_MISMATCH')
+            results=[x for x in run['artifacts'] if x['kind']=='result']
+            check(run['state']=='succeeded' and len(results)==1,'RESULT_EVIDENCE_REQUIRED')
+            artifact_id=results[0]['id']
+        ref=next((x for x in (row.get('evidence') or {}).get('artifacts',[]) if x['id']==artifact_id),None)
+        check(ref is not None,'WORK_ARTIFACT_NOT_FOUND')
+        blob=await c.artifact(row['run_id'],artifact_id)
+        check(len(blob)==ref['size'] and hashlib.sha256(blob).hexdigest()==ref['digest'],'ARTIFACT_INTEGRITY_FAILED')
+        # Network reads run outside the registry lock. Check access and binding again before delivery.
+        current,bound=await authorized_round(who,id,number)
+        check(account==bound and all(current[k]==row[k] for k in ('employee','run_id','evidence')),'WORK_ITEM_VERSION_CONFLICT')
+        return blob
+
+    @router.get('/work-items/{id}/rounds/{number}/answer')
+    async def answer(id:str,number:int,who=Depends(actor)):
+        blob=await verified_artifact(who,id,number)
+        try:
+            result=json.loads(blob.decode('utf-8'))
+        except (ValueError,RecursionError):
+            result=None
+        summary=result.get('summary') if isinstance(result,dict) else None
+        return JSONResponse({'summary':summary if isinstance(summary,str) and summary.strip() else None},
+                            headers={'Cache-Control':'no-store'})
+
+    @router.get('/work-items/{id}/rounds/{number}/artifacts/{artifact_id}')
+    async def artifact(id:str,number:int,artifact_id:str,who=Depends(actor)):
+        blob=await verified_artifact(who,id,number,artifact_id)
+        return Response(blob,media_type='application/octet-stream',headers={'Content-Disposition':'attachment; filename="result.bin"','Cache-Control':'no-store'})
