@@ -5,7 +5,7 @@ import json
 import unittest
 from dios_workforce.registry import Registry
 from dios_workforce.work_operations import cell
-from dios_workforce.workitems import reported_cost
+from dios_workforce.workitems import reported_cost, run_timing
 import test_intervention_api as hil
 import test_work_api as work
 
@@ -218,6 +218,31 @@ class WorkOperationsTests(unittest.IsolatedAsyncioTestCase):
         for row in (first,second):
             self.assertEqual((rows[row['id']]['completed'],rows[row['id']]['cost']),('true','unknown'))
             self.assertEqual(json.loads(rows[row['id']]['runs']),[dict(round_number=1,run_id=row['run_id'],reported_cost=None,employee_revision=1,job_id=None)])
+
+    async def test_observed_queue_and_closed_wait_follow_run_into_export(self):
+        row=await self.start('timing');original=self.runtime.get
+        claim=dict(phase='claimed',epoch=1,started_at=102)
+        wait=dict(phase='waiting_model',epoch=1,duration_seconds=0,clock_anomaly=False)
+        diag=dict(time_basis='control_plane_received',attempts_has_more=False,stages=[claim,wait])
+        async def get(id):return dict(await original(id),created_at=100,diagnostics=diag)
+        self.runtime.get=get
+        refreshed=await self.action(row,'refresh')
+        self.assertEqual(row['version'],refreshed['version'])
+        reads=self.runtime.reads
+        runs=(await self.req('GET','/work-operations'))['items'][0]['runs']
+        self.assertEqual(runs[0]['timing'],dict(queue_seconds=2,model_wait_seconds=0))
+        self.assertEqual(json.loads((await self.export())[0]['runs']),runs)
+        self.assertEqual(self.runtime.reads,reads)
+        run=dict(created_at=100,diagnostics=diag)
+        diag['stages'].append(dict(wait,epoch=2,duration_seconds=3))
+        self.assertEqual(run_timing(run)['model_wait_seconds'],3)
+        wait['clock_anomaly']=True
+        self.assertIsNone(run_timing(run)['model_wait_seconds'])
+        wait.update(clock_anomaly=False,duration_seconds=None)
+        self.assertIsNone(run_timing(dict(run,created_at=105)))
+        diag['attempts_has_more']=True
+        await self.action(refreshed,'refresh')
+        self.assertNotIn('timing',(await self.req('GET','/work-operations'))['items'][0]['runs'][0])
 
     async def test_reported_cost_keeps_latest_snapshot_without_totals(self):
         def usage(*items):return dict(evidence_level='agent_reported',settlement='unreconciled',items=list(items))

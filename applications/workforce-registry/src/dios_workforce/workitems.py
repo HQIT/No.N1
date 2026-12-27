@@ -11,6 +11,30 @@ def snapshot_time(value):
     return value if type(value) in (int,float) and 0<=value<1e11 else None
 
 
+def run_timing(run):
+    """Only closed control-plane observations. A phase is not provider latency."""
+    diag=run.get('diagnostics')
+    if not isinstance(diag,dict) or diag.get('time_basis')!='control_plane_received':return None
+    stages=diag.get('stages')
+    if diag.get('attempts_has_more') is not False or not isinstance(stages,list):return None
+    queued=None;waits=[];seen=set()
+    for stage in stages:
+        if not isinstance(stage,dict):return None
+        phase=stage.get('phase')
+        if phase not in ('claimed','waiting_model'):continue
+        epoch=stage.get('epoch')
+        if type(epoch) is not int or epoch<1 or (epoch,phase) in seen:return None
+        seen.add((epoch,phase))
+        if phase=='claimed' and epoch==1:
+            start,claim=snapshot_time(run.get('created_at')),snapshot_time(stage.get('started_at'))
+            if start is not None and claim is not None and claim>=start:queued=claim-start
+        if phase=='waiting_model':
+            waits.append(snapshot_time(stage.get('duration_seconds')) if stage.get('clock_anomaly') is False else None)
+    wait=sum(waits) if waits and None not in waits else None
+    if queued is not None or wait is not None:
+        return dict(queue_seconds=queued,model_wait_seconds=wait)
+
+
 def reported_cost(run):
     """Whitelisted cost of the latest agent-reported session snapshot; None means unknown."""
     usage=run.get('model_usage')
@@ -238,18 +262,19 @@ class WorkItems:
         # Timeout or denied access leaves the business state unchanged.
         run,evidence=await self.evidence(row,client)
         state='awaiting_confirmation' if evidence else ('execution_failed' if run['state'] in ('failed','cancelled','canceled') else 'running')
-        cost=reported_cost(run)
+        cost=reported_cost(run);timing=run_timing(run)
         last=self.db.execute("SELECT details FROM work_events WHERE work_id=? AND kind='observed' ORDER BY sequence DESC LIMIT 1",(work_id,)).fetchone()
         last=json.loads(last[0]) if last else {}
         changed=state!=row['state'] or evidence!=row['evidence']
-        if changed or cost!=(last.get('reported_cost') if last.get('run_id')==run['id'] else None):
+        if last.get('run_id')!=run['id']:last={}
+        if changed or cost!=last.get('reported_cost') or timing!=last.get('timing'):
             with self.db:
-                # A new cost snapshot alone is recorded without changing the business version.
+                # A new metric snapshot alone is recorded without changing the business version.
                 if changed:
                     self.db.execute('UPDATE work_items SET state=?,evidence=?,version=version+1 WHERE id=?',
                         (state,encoded(evidence) if evidence else None,work_id))
                 self.event(work_id,'observed',dict(run_id=run['id'],run_state=run['state'],evidence=evidence,
-                    **({'reported_cost':cost} if cost else {})))
+                    **({'timing':timing} if timing else {}),**({'reported_cost':cost} if cost else {})))
         return self.get(work_id)
 
     async def confirm(self, work_id, client, decision, note, *, expected_version):
