@@ -119,7 +119,8 @@ class OIDCLoginTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_state_is_bound_to_browser_and_single_use(self):
         await self.start()
-        cookie = self.client.cookies.get('non1_login')
+        name = next(key for key in self.client.cookies if key.startswith('non1_login_'))
+        cookie = self.client.cookies.get(name)
         self.client.cookies.clear()
         self.assertIn('LOGIN_FAILED', (await self.callback()).headers['location'])
         self.assertEqual(self.tokens, 0)
@@ -128,9 +129,76 @@ class OIDCLoginTests(unittest.IsolatedAsyncioTestCase):
         response = await self.client.get('/api/v1/auth/callback', params={'state':self.state})
         self.assertIn('LOGIN_FAILED', response.headers['location'])
         self.assertEqual(self.tokens, 0)
-        self.client.cookies.set('non1_login', cookie)
+        self.client.cookies.set(name, cookie)
         self.state = 'tampered'
         self.assertIn('LOGIN_FAILED', (await self.callback()).headers['location'])
+        self.assertEqual(self.tokens, 0)
+
+    async def test_tabs_have_independent_state_pkce_and_return_paths(self):
+        tabs = []
+        for path in ('/work', '/employees'):
+            await self.start(path)
+            tabs.append((path, self.nonce, self.challenge, self.state))
+        for path, self.nonce, self.challenge, self.state in tabs:
+            self.assertEqual((await self.callback()).headers['location'], path)
+            self.assertIn('LOGIN_FAILED', (await self.callback()).headers['location'])
+        self.assertEqual(self.tokens, 2)
+        self.assertFalse(any(k.startswith('non1_login_') for k in self.client.cookies))
+
+    async def test_expired_form_restarts_once_with_new_proofs(self):
+        await self.start('/work')
+        old = self.nonce, self.challenge, self.state
+        params = dict(state=self.state, error='login_required')
+        response = await self.client.get('/api/v1/auth/callback', params=params)
+        self.assertEqual(response.status_code, 302)
+        query = parse_qs(urlsplit(response.headers['location']).query)
+        self.nonce, self.challenge, self.state = [query[k][0] for k in ('nonce','code_challenge','state')]
+        for before, after in zip(old, (self.nonce, self.challenge, self.state)):
+            self.assertNotEqual(before, after)
+        replay = await self.client.get('/api/v1/auth/callback', params=params)
+        self.assertEqual(replay.headers['location'], '/')
+        self.assertEqual(replay.status_code, 303)
+        self.assertEqual(self.tokens, 0)
+        self.assertEqual((await self.callback()).headers['location'], '/work')
+
+    async def test_restart_requires_matching_issuer_and_preserves_prompt(self):
+        for issuer in ('https://wrong.test', self.issuer):
+            request = await self.client.get('/api/v1/auth/login', params={'prompt':'login'})
+            state = parse_qs(urlsplit(request.headers['location']).query)['state'][0]
+            response = await self.client.get('/api/v1/auth/callback',
+                params=dict(state=state, error='login_required', iss=issuer))
+            if issuer != self.issuer:
+                self.assertIn('LOGIN_FAILED', response.headers['location'])
+            else:
+                query = parse_qs(urlsplit(response.headers['location']).query)
+                self.assertEqual(query['prompt'], ['login'])
+        self.assertEqual(self.tokens, 0)
+
+    async def test_expired_code_never_exchanged_and_no_restart_loop(self):
+        await self.start()
+        store = SessionStore(self.root/'state'/'auth')
+        with store.connect() as db:
+            db.execute("UPDATE sessions SET expires=0 WHERE kind='login'")
+        response = await self.callback()
+        self.assertEqual(response.status_code, 302)
+        query = parse_qs(urlsplit(response.headers['location']).query)
+        retry = await self.client.get('/api/v1/auth/callback',
+            params=dict(state=query['state'][0], error='login_required'))
+        self.assertIn('LOGIN_FAILED', retry.headers['location'])
+        self.assertEqual(self.tokens, 0)
+
+    async def test_logout_cancels_all_pending_tabs(self):
+        states = []
+        for _ in range(2):
+            await self.start()
+            states.append(self.state)
+        cookies = dict(self.client.cookies)
+        response = await self.client.post('/api/v1/auth/logout', json={}, headers={'Origin':self.origin})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(self.client.cookies)
+        self.client.cookies.update(cookies)
+        for self.state in states:
+            self.assertIn('LOGIN_FAILED', (await self.callback()).headers['location'])
         self.assertEqual(self.tokens, 0)
 
     async def test_claim_validation_and_signature_reject(self):

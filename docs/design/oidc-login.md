@@ -88,6 +88,10 @@ No.N+1 使用 Authlib 的 OIDC 客户端，不实现账号认证或令牌签发�
 | `POST /api/v1/auth/activity` | 实际用户交互续接空闲期限；JSON 请求，校验 Origin 和 X-CSRF-Token |
 | `POST /api/v1/auth/logout` | 结束应用会话并请求 RFC 7009 刷新令牌撤销；JSON 请求，校验 Origin 和 X-CSRF-Token |
 
+每次登录按 `state` 隔离，回调只消费本次浏览器记录。Authlib 的 PKCE 和 nonce 有效期为 5 分钟。工作台另存一次性返回信息，最长保留 `session_seconds`，Cookie 仅发送到 `/api/v1/auth`。该信息不能用于兑换令牌。
+
+收到 `login_required` 或授权码返回时原请求已过期，工作台校验浏览器绑定、state 和返回的 issuer 后，向原 IdP 重新发起一次授权，生成新的 state、nonce 和 PKCE，沿用本站目标和原重新认证要求。原凭据不会重发。连续失败停止自动跳转。返回信息已过期的 `login_required` 回到工作台首页。退出清除浏览器内各标签页待处理的登录请求。各标签页仍共享本站登录会话。
+
 服务端会话存于 `<state_dir>/auth/browser-sessions.sqlite`，同一服务重启可继续使用尚未过期的会话。文件包含访问令牌与刷新令牌，按凭据级别保护。删除会话文件会要求用户重新登录，组织业务数据库不受影响。当前会话存储面向单实例；多副本共享会话需在对应部署任务中处理。
 
 No.N+1 的浏览器身份不会传给 DiOS 充当员工执行凭据。员工启停、任务派发继续使用已授权的 API/SDK 和独立执行身份，执行前的 E2AG 校验保持原有职责。

@@ -111,6 +111,7 @@ class SessionStore:
 class OIDCLogin:
     cookie = 'non1_session'
     transaction_cookie = 'non1_login'
+    transaction_path = '/api/v1/auth'
 
     def __init__(self, config):
         cfg = config['oidc']
@@ -186,8 +187,8 @@ class OIDCLogin:
                          and '\\' not in value and not any(ord(c) < 32 for c in value)
                          and not value.startswith('/api/') and len(value) <= 2048) else '/'
 
-    def set_cookie(self, response, name, value, max_age):
-        response.set_cookie(name, value, max_age=max_age, secure=self.secure, httponly=True, samesite='lax', path='/')
+    def set_cookie(self, response, name, value, max_age, path='/'):
+        response.set_cookie(name, value, max_age=max_age, secure=self.secure, httponly=True, samesite='lax', path=path)
 
     def csrf(self, request, session):
         if request.headers.get('origin') != self.public_url or not hmac.compare_digest(
@@ -283,35 +284,59 @@ class OIDCLogin:
         return dict(enabled=True, authenticated=True, actor=operator['id'], csrf_token=current['csrf'],
                     expires_at=min(current['expires_at'], current.get('idle_expires_at', current['expires_at'])))
 
+    def login_cookie(self, state):
+        return self.transaction_cookie + '_' + self.store.key(state)[:32]
+
+    async def begin_login(self, request, target, prompt, *, retry=False):
+        state = secrets.token_urlsafe(32)
+        request.scope['session'] = {}
+        try:
+            await self.metadata()
+            options = {'prompt': 'login'} if prompt else {}
+            response = await self.client.authorize_redirect(request, self.callback, state=state, **options)
+        except (httpx.HTTPError, OAuthError, JoseError, ValueError, KeyError, RegistryError):
+            raise HTTPException(503, 'IDENTITY_UNAVAILABLE')
+        if prompt and not retry:
+            self.store.delete(request.cookies.get(self.cookie))
+            response.delete_cookie(self.cookie, path='/')
+        # Only the return route survives expiry. PKCE and nonce expire after five minutes.
+        pending = self.store.put('login', dict(state=request.session), time.time() + 300)
+        route = self.store.put('login_return', dict(state=state, pending=pending, next=target,
+            prompt=prompt, retry=retry), time.time() + self.max_age)
+        self.set_cookie(response, self.login_cookie(state), route, self.max_age, self.transaction_path)
+        return response
+
     def mount(self, app):
         @app.get('/api/v1/auth/login')
         async def login(request: Request):
-            request.scope['session'] = {}
-            try:
-                await self.metadata()
-                options = {'prompt': 'login'} if request.query_params.get('prompt') == 'login' else {}
-                response = await self.client.authorize_redirect(request, self.callback, **options)
-            except (httpx.HTTPError, OAuthError, JoseError, ValueError, KeyError, RegistryError):
-                raise HTTPException(503, 'IDENTITY_UNAVAILABLE')
-            self.store.delete(request.cookies.get(self.transaction_cookie))
-            if options:
-                self.store.delete(request.cookies.get(self.cookie))
-                response.delete_cookie(self.cookie, path='/')
-            pending = self.store.put('login', dict(state=request.session, next=self.return_path(request.query_params.get('next'))), time.time() + 300)
-            self.set_cookie(response, self.transaction_cookie, pending, 300)
-            return response
+            return await self.begin_login(request, self.return_path(request.query_params.get('next')),
+                                          request.query_params.get('prompt') == 'login')
 
         @app.get('/api/v1/auth/callback')
         async def callback(request: Request):
-            pending = self.store.get(request.cookies.get(self.transaction_cookie), 'login', consume=True)
+            state = request.query_params.get('state', '')
+            name = self.login_cookie(state)
+            route = self.store.get(request.cookies.get(name), 'login_return', consume=True)
             error = 'LOGIN_FAILED'
             try:
-                if not pending:
+                if not route and request.query_params.get('error') == 'login_required':
+                    return RedirectResponse('/', status_code=303)
+                if not route or route['state'] != state:
                     raise OAuthError(error='missing_browser_transaction')
-                if not request.query_params.get('code') or not request.query_params.get('state'):
-                    raise OAuthError(error='missing_authorization_code')
+                pending = self.store.get(route['pending'], 'login', consume=True)
                 if request.query_params.get('iss', self.issuer) != self.issuer:
                     raise OAuthError(error='issuer_mismatch')
+                reason = request.query_params.get('error')
+                code = request.query_params.get('code')
+                if not route['retry'] and ((reason == 'login_required' and not code)
+                                          or (not pending and code and reason is None)):
+                    response = await self.begin_login(request, route['next'], route['prompt'], retry=True)
+                    response.delete_cookie(name, path=self.transaction_path)
+                    return response
+                if not pending or reason is not None:
+                    raise OAuthError(error='invalid_login_response')
+                if not code:
+                    raise OAuthError(error='missing_authorization_code')
                 request.scope['session'] = pending['state']
                 await self.metadata()
                 token = await self.client.authorize_access_token(
@@ -334,11 +359,11 @@ class OIDCLogin:
                     idle_expires_at=min(absolute, time.time()+self.idle_age),
                     token={k: token[k] for k in ('access_token','token_type','expires_at','refresh_token') if k in token}), absolute)
                 self.store.delete(request.cookies.get(self.cookie))
-                response = RedirectResponse(self.return_path(pending['next']), status_code=303)
+                response = RedirectResponse(self.return_path(route['next']), status_code=303)
                 self.set_cookie(response, self.cookie, secret, max(1, int(absolute-time.time())))
             except (httpx.HTTPError, OAuthError, JoseError, ValueError, KeyError, TypeError, RegistryError):
                 response = RedirectResponse('/?login_error=' + error, status_code=303)
-            response.delete_cookie(self.transaction_cookie, path='/')
+            response.delete_cookie(name, path=self.transaction_path)
             return response
 
         @app.get('/api/v1/auth/session')
@@ -376,8 +401,12 @@ class OIDCLogin:
                         except (httpx.HTTPError, AuthlibBaseError, JoseError, ValueError, KeyError, RegistryError):
                             # Local logout still completes during provider outages.
                             pass
-            self.store.delete(request.cookies.get(self.transaction_cookie))
             response = JSONResponse(dict(authenticated=False))
             response.delete_cookie(self.cookie, path='/')
-            response.delete_cookie(self.transaction_cookie, path='/')
+            for name, value in request.cookies.items():
+                if name.startswith(self.transaction_cookie + '_'):
+                    route = self.store.get(value, 'login_return', consume=True)
+                    if route:
+                        self.store.delete(route['pending'])
+                    response.delete_cookie(name, path=self.transaction_path)
             return response
