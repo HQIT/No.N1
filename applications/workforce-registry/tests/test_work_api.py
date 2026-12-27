@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 import httpx
 import test_registry as fixtures
 from dios_workforce.service import create_app
@@ -80,6 +81,30 @@ class WorkApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.req('GET',path,status=409))['error'],'ARTIFACT_INTEGRITY_FAILED')
         self.runtime.artifact_kind='stdout'
         self.assertEqual((await self.req('GET',path,status=409))['error'],'RESULT_EVIDENCE_REQUIRED')
+
+    async def test_answer_uses_rotated_execution_token_without_restart_or_redispatch(self):
+        row=await self.running()
+        summary='JP\t+353916+1394441\tAsia/Tokyo'  # IANA tzdb zone.tab
+        self.runtime.blob=json.dumps({'summary':summary}).encode()
+        self.runtime.state='succeeded'
+        await self.action(row,'refresh')
+        path=f"/work-items/{row['id']}/rounds/1/answer"
+        token=self.path/'runtime.token'
+        self.config['accounts']['runtime']=dict(base_url='http://127.0.0.1',token_file=str(token))
+        await self.http.aclose()
+        self.http=httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(self.config)),base_url='http://test')
+        with patch('dios_workforce.cli.TaskClient') as sdk:
+            sdk.return_value.get.return_value=await self.runtime.get(row['run_id'])
+            sdk.return_value.artifact.return_value=self.runtime.blob
+            for secret in ('a'*43,'b'*43):
+                staged=token.with_suffix('.next')
+                staged.write_text(secret);staged.chmod(0o600);staged.replace(token)
+                self.assertEqual(await self.req('GET',path,who='reader'),{'summary':summary})
+                self.assertEqual(sdk.call_args.args[1],secret)
+            token.unlink()
+            await self.req('GET',path,who='reader',status=503)
+            self.assertEqual(sdk.call_count,2)
+            sdk.return_value.submit.assert_not_called()
 
     async def test_answer_rechecks_employee_binding_after_download(self):
         row=await self.running()
