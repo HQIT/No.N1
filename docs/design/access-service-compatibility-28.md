@@ -63,6 +63,19 @@ OIDC 的身份声明不代替资源权限。逐请求服务端授权、默认拒
 
 ## 切换与回退条件
 
+配置外部服务前，状态目录所有者可在受限目录导出本地清单。命令只读打开注册表，在同一份内存快照中计算权限，不读取外部服务令牌或发起网络请求。
+
+```sh
+umask 077
+.venv/bin/python scripts/reconcile_access.py --config /private/non1/service.json --local-only > /private/non1/local-access.json
+```
+
+`grant_sets` 保留原始角色、部门范围和版本，包括已失去对应组的授权。按 `bindings` 和 `groups` 核对成员与组来源，再对照 `local` 中的有效读写范围。清单含内部标识，仅限运维核对。
+
+`blocked` 列出缺少 OIDC、没有有效成员或目录绑定不符的操作者。`bearer_disabled` 列出切换后失效的 Bearer 入口。先确认管理员能以已绑定的 OIDC 身份访问，并逐一落实其余入口和组映射。`local-only` 模式退出码 0 仅表示导出成功，`queried` 固定为 0。
+
+配置授权服务后，保留本地模式并执行双端对账。
+
 ```sh
 .venv/bin/python scripts/reconcile_access.py --config /private/non1/service.json
 ```
