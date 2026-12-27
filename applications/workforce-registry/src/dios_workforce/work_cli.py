@@ -2,24 +2,27 @@
 import argparse
 import asyncio
 import json
+from contextlib import closing
 from pathlib import Path
 
 from dios_sdk import WorkloadError
 from .cli import Client, load
-from .registry import Registry, RegistryError
+from .registry import Registry, RegistryError, check, principal
 from .workitems import WorkItems
 from .groups import WorkGroups
 from .interventions import Interventions
 from .compensations import Compensations
 
 
-async def publication_check(item,accounts):
+async def publication_check(item,accounts,*,identify=False):
     try:
-        sdk=Client(accounts[item['account']]).sdk
+        client=Client(accounts[item['account']]);sdk=client.sdk
         if not hasattr(sdk,'file_publication'):return dict(status='unsupported')
         value=await asyncio.to_thread(sdk.file_publication,idempotency_key=item['upload_id'])
         ref=value['ref'];descriptor=value['descriptor']
-        if (ref['kind']!='file' or not ref['id'] or ref['version']<1 or
+        if (ref['kind']!='file' or not ref['id'] or type(ref['version']) is not int or ref['version']<1 or
+            type(value['lifecycle_revision']) is not int or value['lifecycle_revision']<0 or
+            type(descriptor['size']) is not int or
             not isinstance(value['blockers'],list) or not value['created_by'].startswith('publisher:') or
             not descriptor['digest'].startswith('sha256:') or descriptor['size']<0):
             return dict(status='unconfirmed')
@@ -28,18 +31,29 @@ async def publication_check(item,accounts):
             if (ref!=item['object_ref'] or descriptor['digest']!='sha256:'+item['sha256'] or
                 descriptor['size']!=item['size']):return dict(status='mismatch')
             status='matched'
-        return dict(status=status,object_ref=ref,digest=descriptor['digest'],size=descriptor['size'],
+        result=dict(status=status,object_ref=ref,digest=descriptor['digest'],size=descriptor['size'],
                     publisher=value['created_by'],revision=value['lifecycle_revision'],blockers=value['blockers'])
+        if identify:result['principal']=principal(await client.identity())
+        return result
     except (OSError,ValueError,KeyError,TypeError,AttributeError,WorkloadError):
         return dict(status='unconfirmed')
 
 
 async def run(args):
-    if args.action=='unregistered-uploads':
-        from .document_lifecycle import unregistered_uploads
-        if not args.verify_config:return unregistered_uploads(args.state_dir)
+    if args.action in ('unregistered-uploads','pause-upload','resume-upload'):
+        from .document_lifecycle import unregistered_uploads,pending_upload,registration_hold
+        if args.verify_config is None:return unregistered_uploads(args.state_dir)
         config=json.loads(load(args.verify_config,private=True))
         if Path(config['state_dir']).resolve()!=Path(args.state_dir).resolve():raise RegistryError('STATE_DIR_MISMATCH')
+        if args.action!='unregistered-uploads':
+            check((Path(args.state_dir)/'registry.sqlite').is_file(),'INVALID_STATE_PATH')
+            with closing(Registry(args.state_dir)) as registry:
+                item=pending_upload(registry,args.id)
+            check(item,'UPLOAD_RECEIPT_REQUIRED')
+            publication=await publication_check(item,config['accounts'],identify=True)
+            check(publication['status']=='matched','PUBLICATION_NOT_VERIFIED')
+            with closing(Registry(args.state_dir)) as registry:
+                return registration_hold(registry,item,publication,release=args.hold_id if args.action=='resume-upload' else None)
         view=unregistered_uploads(args.state_dir,include_pending=True)
         for item in view['items']+view['pending']:
             item['publication']=await publication_check(item,config['accounts'])
@@ -83,6 +97,11 @@ def main():
     commands=parser.add_subparsers(dest='action',required=True)
     inventory=commands.add_parser('unregistered-uploads',help='read-only inventory of pending uploads')
     inventory.add_argument('--verify-config',help='check publisher receipts with the private service configuration')
+    for action in ('pause-upload','resume-upload'):
+        update=commands.add_parser(action,help='change local registration of one verified pending upload')
+        update.add_argument('--id',required=True)
+        update.add_argument('--verify-config',required=True)
+        if action=='resume-upload':update.add_argument('--hold-id',required=True)
     for action in ('create','bind','dispatch','observe','confirm','rework','show','create-group','split','collect','review-group','takeover','reconcile-takeover','handback','sync-approvals','plan-compensation','confirm-compensation'):
         command=commands.add_parser(action);command.add_argument('--id',required=True)
         if action not in ('create','create-group','show'): command.add_argument('--expected-version',required=True,type=int)
