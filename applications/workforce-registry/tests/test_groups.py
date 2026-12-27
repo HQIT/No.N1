@@ -20,6 +20,7 @@ class GroupTests(unittest.IsolatedAsyncioTestCase):
     async def ready(self):
         await self.prepare();self.groups=WorkGroups(self.work)
         second=registry_fixtures.Client();second.owner=dict(second.owner,id='agent-b',subject='subject:b',actor='actor:b')
+        self.second=second
         self.registry.revise('other','assistant',1,{'role':'验证'},expected_version=0,identity=second.owner)
         await self.registry.publish('other',second,expected_version=1)
         await self.work.create('child-b','验证结果','review','first-item','验证',self.reviewer)
@@ -58,3 +59,51 @@ class GroupTests(unittest.IsolatedAsyncioTestCase):
             await self.groups.confirm('parent',self.reviewer,'accept','yes',expected_version=2)
         self.assertEqual(self.work.get('parent')['state'],'coordinating')
         self.assertEqual(self.client.requests,[])
+
+    async def test_parent_rechecks_access_and_only_first_concurrent_decision_wins(self):
+        await self.ready()
+        await self.groups.split('parent',['request','child-b'],self.reviewer,expected_version=1)
+        # 国家统计局 2024 年 12 月社会消费品零售总额，单位亿元。https://www.stats.gov.cn/sj/zxfb/202501/t20250117_1958327.html
+        results={}
+        async def get(run):
+            blob=results[run]
+            return {'id':run,'state':'succeeded','artifacts':[
+                {'id':'result','size':len(blob),'digest':hashlib.sha256(blob).hexdigest()}]}
+        async def content(run,artifact):return results[run]
+        self.reviewer.get=get;self.reviewer.artifact=content
+        self.second.runs=self.client.runs
+        for child,client,amount in [('request',self.client,'化妆品类 345'),('child-b',self.second,'日用品类 738')]:
+            row=await self.work.dispatch(child,client,expected_version=2)
+            results[row['run_id']]=amount.encode()
+            observed=await self.work.observe(child,self.reviewer,expected_version=row['version'])
+            await self.work.confirm(child,self.reviewer,'accept','核对通过',expected_version=observed['version'])
+        async def collect():
+            return await self.groups.collect('parent',self.reviewer,expected_version=2)
+        async def overlapping(run,artifact):
+            self.reviewer.artifact=content
+            await collect()
+            return results[run]
+        self.reviewer.artifact=overlapping
+        with self.assertRaisesRegex(RegistryError,'WORK_ITEM_VERSION_CONFLICT'):await collect()
+        parent=self.work.get('parent')
+        self.assertEqual([c['run_id'] for c in parent['evidence']['children']],list(results))
+        version=parent['version']
+        async def decide(decision):
+            return await self.groups.confirm('parent',self.reviewer,decision,'复核',expected_version=version)
+        async def revoked(run,artifact):raise PermissionError()
+        self.reviewer.artifact=revoked
+        with self.assertRaises(PermissionError):await decide('accept')
+        self.assertEqual(self.work.get('parent')['state'],'awaiting_group_review')
+
+        # The first request is still reading evidence when the second decision commits.
+        async def delayed(run,artifact):
+            self.reviewer.artifact=content
+            await decide('reject')
+            return results[run]
+        self.reviewer.artifact=delayed
+        with self.assertRaisesRegex(RegistryError,'WORK_ITEM_VERSION_CONFLICT'):await decide('accept')
+        committed=self.work.get('parent')
+        self.assertEqual(committed['state'],'group_needs_revision')
+        self.assertEqual(await decide('reject'),committed)
+        events=self.work.history('parent')['events']
+        self.assertEqual(sum(e['kind']=='group_human_decision' for e in events),1)
