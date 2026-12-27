@@ -1,3 +1,3 @@
-dios-sdk @ git+https://github.com/HQIT/DiOS.git@77fbbf641a8d354a83b818211d3e3190ab645726#subdirectory=sdk/python
+dios-sdk @ git+https://github.com/HQIT/DiOS.git@202d73647d47555e6885da4fbf09e46ee3fcde4e#subdirectory=sdk/python
 ./applications/workforce-registry[web]
 ./applications/directory-bridge

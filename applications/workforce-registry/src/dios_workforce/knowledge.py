@@ -113,6 +113,7 @@ def install(router,state,actor,reader,client):
             if old:
                 check(old['digest']==hashed and old['account']==account,'UPLOAD_CONFLICT')
                 if old['result']:return k.get(json.loads(old['result'])['id'])
+            documents.require_unpaused(r,upload_id)
             if value.document_id:
                 document=k.get(value.document_id)
                 check(document['owned'] and document['space_id']==value.space_id,'DOCUMENT_SOURCE_OWNED_ELSEWHERE')
@@ -139,6 +140,7 @@ def install(router,state,actor,reader,client):
             check(k.spaces.employee(value.employee_id,space['department_id'])['account']==account,'UPLOAD_ACCOUNT_CHANGED')
             old=r.db.execute('SELECT * FROM non1_document_uploads WHERE id=?',(upload_id,)).fetchone()
             if old['result']:return k.get(json.loads(old['result'])['id'])
+            documents.require_unpaused(r,upload_id,receipt['object_ref'])
             if previous:
                 document=k.get(value.document_id);now_ref,_=k.reference(document,True)
                 check(now_ref==previous and document['lifecycle']=='active','KNOWLEDGE_VERSION_CONFLICT')

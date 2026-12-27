@@ -22,12 +22,35 @@ dios-workitem --state-dir /srv/workforce/state unregistered-uploads
 
 恢复权限后，由原操作者用原幂等键和相同内容重试即可完成登记，该项随后从清单消失。资料新版本若期间已变更，重试仍受版本冲突检查约束，未登记项继续保留。
 
-清理功能的前置条件是 DiOS 提供以下公开契约：
+### 按原发布账户核对
 
-- 按发布幂等键只读查询回执，返回发布主体、对象版本与摘要，用于判定 `unclassified_pending` 和核实归属。
-- 带条件的删除：服务端在同一事务内核对发布主体、发布幂等键、生命周期修订号，以及不存在其他授权、关系、知识来源或保留期，任一不符即拒绝。
+```bash
+dios-workitem --state-dir /srv/workforce/state unregistered-uploads --verify-config /srv/workforce/service.json
+```
 
-现有 SDK 的 `delete_object` 仅接受生命周期修订号、幂等键和原因；`object_policy`、`object_relations` 为独立读取，无法排除检查与删除之间新增的引用。
+私有服务配置中的状态目录必须与命令一致。使用每项原执行账户和原发布键调用 DiOS #110 的公开 SDK 方法 `file_publication`。已保存回执的 `items` 核对对象、版本、摘要和长度，返回 `matched` 或 `mismatch`。缺少本地回执的请求列在 `pending`，有远端回执时标为 `remote_only`，仍需原操作者核对。旧 SDK 显示 `unsupported`，失联或拒绝显示 `unconfirmed`。
+
+清单和核对命令均为只读。本地链接数与远端阻断项来自不同时间点。
+
+### 暂停单笔登记
+
+状态目录所有者从清单选择一笔有本地回执的 `upload_id`。所有写入实例须支持登记暂停。下列命令沿用原执行账户，依赖 [DiOS 服务端发布核对](https://github.com/HQIT/DiOS/pull/110)和[锁定的 SDK 0.1.26](../../contracts/dios.lock.json)。
+
+```bash
+dios-workitem --state-dir "$STATE_DIR" pause-upload --id "$UPLOAD_ID" --verify-config "$SERVICE_CONFIG"
+```
+
+暂停要求员工身份、发布回执、精确版本、摘要和长度匹配，且 DiOS 未报告阻断项。本地在同一事务中复查待登记记录、空间链接、历史版本、成果出处、索引任务、派发请求及其他上传回执。登记已完成、仍有引用或无法确认时，保留原状。
+
+成功后清单显示 `registration_hold`。同键重试、在途登记回写及跨空间新增同版本引用返回 409 `UPLOAD_REGISTRATION_PAUSED`。暂停跨重启保留，其他版本仍按原权限使用。暂停和恢复记入组织审计。
+
+如需处置，由操作员保持暂停，排空相关写入，逐一确认其他应用已暂停登记且无引用，再由 DiOS 在事务内核对发布身份、权限、版本、修订号、保留期与关联关系。No.N+1 不调用删除接口。处置结果未明时继续暂停。
+
+放弃处置且确认没有在途处置请求时，使用当前 `registration_hold` 恢复登记。命令重新核验原身份和回执，成功后原操作者可按原请求重试。已失效、撤权或无法核验时保留暂停。
+
+```bash
+dios-workitem --state-dir "$STATE_DIR" resume-upload --id "$UPLOAD_ID" --hold-id "$REGISTRATION_HOLD" --verify-config "$SERVICE_CONFIG"
+```
 
 ## 版本与生命周期
 
