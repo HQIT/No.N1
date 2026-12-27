@@ -11,6 +11,13 @@ def scim_group_id(source, resource):
     return 'scim-'+uuid5(NAMESPACE_URL,encoded([source,resource])).hex
 
 
+def directory_member(db, binding):
+    row = db.execute("SELECT m.id FROM non1_directory_ownership d JOIN non1_members m ON m.id=d.local_id "
+                     "WHERE d.source=? AND d.kind='users' AND d.resource_id=? AND m.active=1 AND m.deleted_at IS NULL",
+                     (binding['source'], binding['resource_id'])).fetchone()
+    return row[0] if row else None
+
+
 class Authorization:
     def __init__(self,o):
         self.o,self.db=o,o.db
@@ -70,16 +77,23 @@ class Authorization:
             self.o.audit(actor,'access.identity.bound',id,value)
         return dict(self.db.execute('SELECT * FROM non1_access_bindings WHERE operator=?',(id,)).fetchone())
 
-    def resolve(self,operator):
+    def member_scope(self,operator):
         binding=self.db.execute('SELECT * FROM non1_access_bindings WHERE operator=?',(operator['id'],)).fetchone()
-        if not binding:return operator
-        result=dict(operator,role='reader',department_ids=[],write_department_ids=[],account_ids=operator.get('account_ids',[]),permission_sources=[])
+        if not binding:return None
         member=self.db.execute('SELECT * FROM non1_members WHERE id=?',(binding['member_id'],)).fetchone()
-        if member is None or not member['active'] or member['deleted_at']:return result
+        if member is None or not member['active'] or member['deleted_at']:return None,set()
         affiliations={m['department_id'] for m in self.o.memberships(member['id']) if self.o.get('departments',m['department_id'])['active'] and not self.o.get('departments',m['department_id'])['deleted_at']}
+        return member['id'],affiliations
+
+    def resolve(self,operator):
+        scope=self.member_scope(operator)
+        if scope is None:return operator
+        member_id,affiliations=scope
+        result=dict(operator,role='reader',department_ids=[],write_department_ids=[],account_ids=operator.get('account_ids',[]),permission_sources=[])
+        if not member_id:return result
         read=set();write=set();global_admin=False
         for group in self.groups():
-            if not group['active'] or member['id'] not in group['member_ids']:continue
+            if not group['active'] or member_id not in group['member_ids']:continue
             for grant in group['grants']:
                 role=grant['role'];ids=set(grant['department_ids']) & affiliations
                 if role=='organization_admin':global_admin=True

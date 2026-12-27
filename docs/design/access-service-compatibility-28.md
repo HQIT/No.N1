@@ -2,9 +2,7 @@
 
 ## 结论
 
-现有 `di-user-manager/access-service` 可复用角色、用户/群组授权、对象范围与权限判定；当前不能直接替换 No.N+1 #10。主要差异是本地组来源、成员任职交集、授权变更原子性和审计操作者。首批工作空间使用 #10 已有权限，保持本地单一授权来源；外部服务适配满足下述条件后，按部署显式切换。此评估不迁移客户数据、不更改会话，也不增加授权引擎。
-
-[#26](https://github.com/HQIT/No.N1/issues/26) 可继续空间与资料交付，外部服务安装不作为首批页面的强制前置。实际适配属于 #26 的有界接入步骤；服务缺口在 di-user-manager 原实现补齐，No.N+1 只维护客户端与业务归属检查。[#27](https://github.com/HQIT/No.N1/issues/27) 使用同一权限入口，知识服务继续检查来源访问权。
+No.N+1 通过 `authorization_mode` 选择唯一授权来源。默认 `local` 使用现有用户组与权限，`external` 通过 `di-user-manager/access-service` 查询角色和授权。工作空间 [#26](https://github.com/HQIT/No.N1/issues/26) 与知识 [#27](https://github.com/HQIT/No.N1/issues/27) 共用同一服务端入口，来源服务独立校验资料访问权。当前部署保持 local。
 
 ## 服务职责
 
@@ -31,20 +29,32 @@ OIDC 的身份声明不代替资源权限。逐请求服务端授权、默认拒
 | 目录时效 | 使用最近一次确认应用的目录快照 | 群组授权请求时读取目录，无旧缓存回退 | 明确数据源与新鲜度；失联行为不同，不能宣称现有本地快照即时感知外部撤权 |
 | 授权写入 | 整组替换，expected_version；本地事务与审计 | role 有版本；grant 追加；revoke 删除主体在该应用的全部授权 | 先补带版本/幂等的精确或原子替换契约，禁止“撤销全部再逐项添加”模拟更新 |
 | 管理身份 | 由实际登录操作者写入审计 | 审计记录管理 service client 名 | 需可信记录实际操作者、服务客户端、请求关联；客户端不能接受前端任填 actor |
-| 故障 | 本地 SQLite 判定 | HTTP、PostgreSQL、可选 SCIM 依赖 | external 模式服务超时/503/响应缺字段拒绝受保护访问，不回退本地或合并 allow；当前尚未实现该客户端 |
+| 故障 | 本地 SQLite 判定 | HTTP、PostgreSQL、可选 SCIM 依赖 | external 模式服务超时/503/响应缺字段拒绝受保护访问，不回退本地或合并 allow |
 | 列表 | 各业务查询按可访问部门过滤 | 单次 decision 返回 grants、roles、permissions、capabilities | 列表映射需保持操作/范围配对，不能将跨范围 permission 并集作为列表可写权限 |
 
 [管理客户端范围限制](https://github.com/SUGE2016/di-user-manager/pull/1)支持显式限定应用。未配置范围的旧管理客户端仍可跨应用操作，切换前须核对并停用不再需要的写入凭据。
 
-## 最小 API 适配
+## 运行配置与判定
 
-对单个已由服务端解析的资源，调用 `POST /v1/applications/non1/decisions`，传递可信 issuer、subject、具体 permission 与 `scope: {type: department, id: stable-department-id}`。业务对象到部门的映射来自 No.N+1 数据库。查询客户端要求成功响应中的 `allowed` 为布尔真，并在当前范围的 `permissions` 中找到请求的具体权限。全局 capabilities 不参与判定。超时、连接失败、非 200 或缺失契约字段均拒绝。
+在现有服务私有配置中增加以下字段。保留 `local` 可先做只读对账。只有显式设置为 `external` 才会切换，其他值拒绝启动。
 
-初期只读契约验证，不开放授权写穿。未来启用 external 模式时，角色及授权以 access-service 为唯一来源，本地授权写入停用；本地保留成员、任职、对象归属和不可扩权的业务前置检查。每套部署显式选择 local 或 external，拒绝结果和服务故障均不自动切回 local。
+```json
+{
+  "authorization_mode": "local",
+  "access_service": {
+    "base_url": "https://access.example.test",
+    "token_file": "/private/non1/access-query.token"
+  }
+}
+```
+
+- `external` 要求启用 OIDC，事先将操作者绑定到有效成员。若另有 `directory_binding`，目录必须指向该成员。仅接受当前会话核验过的 issuer 和 subject，拒绝部署 Bearer。原有 `/authorization` 组、授权和身份绑定接口在该模式下停用。查询凭据只授予应用 `non1` 的判定权限，文件仅服务账号可读。本机隔离测试可在 `access_service` 中显式设置 `allow_loopback_http: true`。
+- 每次访问通过 `POST /v1/applications/non1/decisions` 查询。组织管理要求 `*/*` 范围允许 `non1.organization.manage`，并同时包含 `non1.read` 和 `non1.manage`。其余操作者仅查询当前有效任职部门，按 `scope: {type: department, id: stable-department-id}` 分别检查读和管理权限。写入要求同一部门允许读和管理。只使用本次 `allowed` 与 `permissions`，忽略汇总 `capabilities`。
+- 外部查询在注册表锁外进行，使用结果前复核成员绑定和任职。权限不足返回 403。整次查询限时 4 秒，连接失败、非 200 或响应结构异常返回 503，丢弃已取得的部分允许结果，不回退本地。成员状态、对象归属、执行账户限制和 DiOS/E2AG 检查继续生效。
 
 ## 组映射与授权对账（#26）
 
-`external_access.py` 仅用于判定查询与生成待核对的授权请求。当前业务入口仍使用 local，未接入外部写入。应用的任职、停用、对象归属和来源读取检查保持有效，执行授权继续由 DiOS 管理。
+应用运行时只查询判定。授权迁移使用独立管理凭据，`prepare_grant_set` 生成待核对请求，不自动提交。
 
 - 由后端指定已确认的 SCIM 来源及组资源 ID，复用 `Authorization.groups()` 的稳定标识和成员映射。目录组仅允许映射自身。本地组需启用、成员完全一致，且目标组没有另一份授权。目录成员缺失映射或移组后拒绝生成。没有对应可信目录组的本地组须先解决来源。
 - 读取 [grant-set v1](https://github.com/SUGE2016/di-user-manager/blob/f5b0f635c549dc64c5f59e3816e0c2df6bf21f11/contracts/grant-set.v1.md) 的外部版本及完整集合。组织管理员对应全局范围，其他角色按部门逐条映射。组织管理员的 OIDC 会话、CSRF、实际操作者及权限均须核验，后端生成请求 ID。部署 Bearer 凭据不映射为个人。
@@ -53,13 +63,19 @@ OIDC 的身份声明不代替资源权限。逐请求服务端授权、默认拒
 
 ## 切换与回退条件
 
+```sh
+.venv/bin/python scripts/reconcile_access.py --config /private/non1/service.json
+```
+
+命令只读打开本地 SQLite，在内存快照中按启用的操作者比较部门读写和组织管理权限。输出实际查询人数、两侧摘要、差异和将停用的 Bearer 操作者。结果应保存在受限位置。退出码 0 表示比较一致，1 表示有差异或 Bearer 入口待处理，2 表示外部查询未完成或没有可查询的主体。结果覆盖当前身份与有效任职，原始授权清单、未绑定目录账号及将来任职仍需独立核对。
+
+隔离联验使用独立 HTTP 授权服务、PostgreSQL 16 和 OIDC、SCIM 协议夹具。A 部门可写，B 只读，C 有授权但无任职时拒绝。移组后空间从列表消失、直链拒绝。目录失联时业务返回 503，对账退出 2。对账前后授权与审计记录未变。
+
 1. 固定两端接口版本；验证目标部署的 IdP issuer/subject、应用 ID、角色、部门 ID 与组来源映射。
 2. 以只读导出建立授权清单和校验摘要；比较允许与拒绝矩阵。部门停用、移组、撤任、注销绑定及旧权限不得被扩大。
 3. 原服务精确撤销/原子更新、管理客户端范围、真实操作者审计完成；本地组来源有明确处理结果后才允许切换。
 4. 切换窗口冻结授权配置写入、迁移并校验，显式启用唯一来源；保留审计和原数据备份。
 5. 外部判定故障时拒绝受保护访问并报告原因。管理员决定回退时先冻结写入，将切换后变更及撤权对账到本地；不得直接恢复已过时的允许记录。
-
-当前部署保持 local 模式。
 
 ## 单条授权撤销（#26）
 
@@ -73,7 +89,7 @@ No.N+1 的本地授权保留版本冲突检查与实际操作者审计。外部�
 
 [18 项隔离契约结果](../evidence/access-compatibility-28.json) 包括跨部门拒绝、读写范围配对、默认拒绝、撤销后的授权集合、成员停用、撤任、本地组移除、显式组织管理员、capabilities 与资源判定差别，以及 SCIM 有效/停用用户、移组、歧义、失联、未配置和格式错误。
 
-其中停用、撤任及本地组移除三个场景，原服务单独判定仍允许；叠加 No.N+1 业务前置条件后与本地结果一致。测试使用实际策略函数、No.N+1 临时 SQLite 和实际 SCIM 读取函数，目录 HTTP 传输用固定响应或错误替代；组合检查仅为评估样例。没有验证运行中的 PostgreSQL/HTTP 客户端、在线迁移或服务超时回退实现。
+其中停用、撤任及本地组移除三个场景，原服务单独判定仍允许；叠加 No.N+1 业务前置条件后与本地结果一致。测试使用实际策略函数、No.N+1 临时 SQLite 和实际 SCIM 读取函数，目录 HTTP 传输用固定响应或错误替代；组合检查仅为评估样例。运行客户端的联验范围见上文。
 
 复现：
 

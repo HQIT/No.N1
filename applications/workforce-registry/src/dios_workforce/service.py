@@ -14,6 +14,8 @@ from .cli import Client, Admin, load
 from .registry import Registry, RegistryError, check, encoded, principal, validate
 from .organization import Organization
 from .access import Access, AccessDenied
+from .authorization import Authorization, directory_member
+from . import external_access
 from .runtime_approval import ApprovalClient
 
 class Strict(BaseModel):
@@ -89,6 +91,9 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_f
         if operator.get('token_file'):
             check(len(load(operator['token_file'],private=True).strip())>=32,'OPERATOR_TOKEN_TOO_SHORT')
 
+    mode=config.get('authorization_mode','local')
+    check(mode in ('local','external'), 'INVALID_AUTHORIZATION_MODE')
+    external=external_access.service_settings(config) if mode=='external' else None
     oidc = None
     if config.get('oidc'):
         from .oidc import OIDCLogin
@@ -125,9 +130,7 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_f
                 r=Registry(config['state_dir'])
                 try:
                     Organization(r)
-                    row=r.db.execute("SELECT m.active,m.deleted_at FROM non1_directory_ownership d JOIN non1_members m ON m.id=d.local_id WHERE d.source=? AND d.kind='users' AND d.resource_id=?",
-                                     (binding['source'],binding['resource_id'])).fetchone()
-                    if row is None or not row['active'] or row['deleted_at']:raise HTTPException(401,'ACCOUNT_NOT_AUTHORIZED')
+                    if not directory_member(r.db,binding):raise HTTPException(401,'ACCOUNT_NOT_AUTHORIZED')
                 finally:r.close()
         return operator['id']
 
@@ -140,6 +143,7 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_f
         if not auth and oidc:
             operator, _ = await oidc.authenticate(request)
             return Caller(await directory_actor(operator),request.method not in ('GET','HEAD'))
+        if mode=='external':raise HTTPException(401,'OIDC_SESSION_REQUIRED')
         supplied=auth[7:] if auth.startswith('Bearer ') else ''
         for operator in operators:
             if not operator.get('token_file') or not operator.get('enabled', True):continue
@@ -159,6 +163,9 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_f
         return JSONResponse({'error':str(exc), 'retry_after':retry}, status_code=status,
                             headers={'Retry-After':str(int(retry))} if retry else {})
 
+    @app.exception_handler(external_access.AccessUnavailable)
+    async def access_unavailable(request,exc):return JSONResponse({'error':'ACCESS_SERVICE_UNAVAILABLE'},status_code=503)
+
     @app.exception_handler(AccessDenied)
     async def denied(request,exc):return JSONResponse({'error':str(exc)},status_code=403)
 
@@ -172,7 +179,7 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_f
     async def unavailable(request,exc):return JSONResponse({'error':'SERVICE_UNAVAILABLE'},status_code=503)
 
     @asynccontextmanager
-    async def state(who, require_initialized=True):
+    async def registry_state(require_initialized):
         async with lock:
             r=Registry(config['state_dir'])
             try:
@@ -180,13 +187,26 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_f
                 Jobs(organization)
                 root=organization.root(config.get('organization'))
                 if require_initialized:check(root is not None, 'ORGANIZATION_SETUP_REQUIRED')
-                from .authorization import Authorization
-                effective=Authorization(organization).resolve(next(x for x in operators if x['id']==who))
-                if 'permission_sources' in effective and effective.get('department_ids')==[]:raise AccessDenied('NO_APPLICATION_ACCESS')
-                writing=getattr(who,'write',False)
-                if writing and effective['role']!='admin':raise AccessDenied('ADMIN_REQUIRED')
-                yield r,organization,Access(effective,write=writing)
+                yield r,organization,Authorization(organization)
             finally:r.close()
+
+    @asynccontextmanager
+    async def state(who, require_initialized=True):
+        operator=next(x for x in operators if x['id']==who)
+        if mode=='external':
+            async with registry_state(require_initialized) as (_,_,authorization):
+                scope=external_access.external_scope(authorization,operator)
+            # No network calls while holding the registry lock. Recheck before using a decision.
+            effective=await external_access.resolve(external,oidc.issuer,operator,scope[1])
+        async with registry_state(require_initialized) as (r,organization,authorization):
+            if mode=='external':
+                if scope!=external_access.external_scope(authorization,operator):raise AccessDenied('MEMBER_SCOPE_CHANGED')
+            else:
+                effective=authorization.resolve(operator)
+            if 'permission_sources' in effective and effective.get('department_ids')==[]:raise AccessDenied('NO_APPLICATION_ACCESS')
+            writing=getattr(who,'write',False)
+            if writing and effective['role']!='admin':raise AccessDenied('ADMIN_REQUIRED')
+            yield r,organization,Access(effective,write=writing)
 
     def client(account):
         check(account in config['accounts'],'ACCOUNT_NOT_AVAILABLE')

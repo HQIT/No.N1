@@ -1,32 +1,102 @@
 """Read-only access-service checks and grant-set preparation for reconciliation."""
+import asyncio
 import json
 from uuid import uuid4
 import httpx
 
-from .access import Access
-from .authorization import scim_group_id
+from .access import Access, AccessDenied
+from .cli import load
+from .authorization import directory_member, scim_group_id
 from .registry import check
 
 
-async def decision(client, *, issuer, subject, department, write=False):
-    """Use a scoped backend client and a verified OIDC subject, never a group claim."""
-    if not all(isinstance(v, str) and v.strip() for v in (issuer, subject, department)) or department == '*':
-        return False
-    permission = 'non1.manage' if write else 'non1.read'
-    payload = dict(issuer=issuer, subject=subject, permission=permission,
-                   scope=dict(type='department', id=department))
+class AccessUnavailable(Exception):
+    pass
+
+
+def service_settings(config):
+    cfg = config.get('access_service')
+    check(config.get('oidc') and isinstance(cfg, dict) and isinstance(cfg.get('base_url'), str)
+          and isinstance(cfg.get('token_file'), str) and cfg['token_file'], 'ACCESS_SERVICE_REQUIRED')
+    url = httpx.URL(cfg['base_url'])
+    check(url.host and not url.userinfo and not url.query and not url.fragment and url.path == '/'
+          and (url.scheme == 'https' or (url.scheme == 'http' and cfg.get('allow_loopback_http') is True
+               and url.host in ('127.0.0.1', '::1', 'localhost'))), 'ACCESS_SERVICE_HTTPS_REQUIRED')
+    return dict(cfg)
+
+
+def external_scope(authorization, operator):
+    scope = authorization.member_scope(operator)
+    if not scope or not scope[0]:
+        raise AccessDenied('NO_APPLICATION_ACCESS')
+    directory = operator.get('directory_binding')
+    if directory and directory_member(authorization.db, directory) != scope[0]:
+        raise AccessDenied('DIRECTORY_BINDING_MISMATCH')
+    return scope
+
+
+async def _permissions(client, issuer, subject, permission, scope):
+    payload = dict(issuer=issuer, subject=subject, permission=permission, scope=scope)
     try:
         res = await client.post('/v1/applications/non1/decisions', json=payload,
                                 timeout=4, follow_redirects=False)
         if res.status_code != 200:
-            return False
+            raise AccessUnavailable
         data = res.json()
-    except (httpx.HTTPError, ValueError):
+    except (httpx.HTTPError, ValueError) as exc:
+        raise AccessUnavailable from exc
+    def strings(values):
+        return isinstance(values, list) and all(isinstance(v, str) and v for v in values)
+
+    if not (isinstance(data, dict) and type(data.get('allowed')) is bool
+            and isinstance(data.get('grants'), list)
+            and all(isinstance(g, dict) and strings([g.get('role_id'), g.get('scope_type'), g.get('scope_id')])
+                    and strings(g.get('permissions')) for g in data['grants'])
+            and all(strings(data.get(k)) for k in ('roles', 'permissions', 'capabilities'))
+            and data['allowed'] == (permission in data['permissions'])):
+        raise AccessUnavailable
+    return data['permissions'] if data['allowed'] else []
+
+
+async def decision(client, *, issuer, subject, department, write=False, strict=False):
+    """Use a scoped backend client and a verified OIDC subject, never a group claim."""
+    if not all(isinstance(v, str) and v.strip() for v in (issuer, subject, department)) or department == '*':
         return False
-    return (isinstance(data, dict) and data.get('allowed') is True
-            and all(isinstance(data.get(k), list) for k in ('roles', 'grants', 'permissions', 'capabilities'))
-            and all(isinstance(v, str) for v in data['permissions'])
-            and permission in data['permissions'])
+    permission = 'non1.manage' if write else 'non1.read'
+    try:
+        return bool(await _permissions(client, issuer, subject, permission, dict(type='department', id=department)))
+    except AccessUnavailable:
+        if strict:
+            raise
+        return False
+
+
+async def resolve(cfg, issuer, operator, affiliations):
+    """Resolve a single subject. A failed query invalidates the complete projection."""
+    subject = operator['oidc_subject']
+    result = dict(account_ids=operator.get('account_ids', []), permission_sources=[])
+    try:
+        token = load(cfg['token_file'], private=True).decode().strip()
+        if not token:
+            raise AccessUnavailable
+        async with asyncio.timeout(4), httpx.AsyncClient(base_url=cfg['base_url'], trust_env=False,
+                headers={'Authorization': 'Bearer ' + token}) as client:
+            permissions = await _permissions(client, issuer, subject, 'non1.organization.manage',
+                                             dict(type='*', id='*'))
+            if permissions:
+                if not {'non1.read', 'non1.manage'} <= set(permissions):
+                    raise AccessUnavailable
+                return dict(result, role='admin', write_department_ids=None)
+            read, write = [], []
+            for department in sorted(affiliations):
+                args = dict(issuer=issuer, subject=subject, department=department, strict=True)
+                if await decision(client, **args):
+                    read.append(department)
+                    if await decision(client, write=True, **args):
+                        write.append(department)
+    except (TimeoutError, OSError, ValueError) as exc:
+        raise AccessUnavailable from exc
+    return dict(result, role='admin' if write else 'reader', department_ids=read, write_department_ids=write)
 
 
 def mapped_group(authorization, group_id, source, resource):

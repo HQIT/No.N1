@@ -152,7 +152,8 @@ class ExternalAccessTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await run(httpx.Response(200, json=allowed)))
         self.assertFalse(await run(httpx.Response(200, json=allowed), write=True))
         for bad in (dict(allowed=False), dict(allowed=True), dict(allowed, allowed=1),
-                    dict(allowed, permissions=None), dict(allowed, allowed=False), []):
+                    dict(allowed, permissions=None), dict(allowed, allowed=False),
+                    dict(allowed, grants=[{}]), dict(allowed, roles=[1]), []):
             self.assertFalse(await run(httpx.Response(200, json=bad)))
         for bad in (httpx.Response(503), httpx.Response(200, text='bad'),
                     httpx.ReadTimeout('offline'), httpx.ConnectError('offline')):
