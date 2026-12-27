@@ -2,14 +2,15 @@ import {useEffect,useRef,useState} from 'react';
 import EmptyState from '../../components/EmptyState';
 import PageActions from './PageActions';
 import type {Employee} from './EmployeePanel';
+import type {Job} from './JobCatalog';
 import {duration,operationsPath,percent,states} from './workModel';
 import './work-panel.css';
 
 type Api=<T>(path:string,body?:unknown,method?:string)=>Promise<T>;
-type Item={id:string;title:string;status:string;employee:string|null;department_id:string|null;runs:{round_number:number;run_id:string;reported_cost?:{amount:string;unit:string;attempt_id:string;sequence:number;recorded_at:number}|null}[];elapsed_seconds:number|null;taken_over:boolean;takeover_pending:boolean;revision_requests?:number|null};
+type Item={id:string;title:string;status:string;employee:string|null;department_id:string|null;runs:{round_number:number;run_id:string;employee_revision?:number|null;job_id?:string|null;reported_cost?:{amount:string;unit:string;attempt_id:string;sequence:number;recorded_at:number}|null}[];elapsed_seconds:number|null;taken_over:boolean;takeover_pending:boolean;revision_requests?:number|null};
 type Operations={summary:{traced_work:number;untraced_work:number;completion:{completed:number;rate:number|null};elapsed:{measured:number;unknown:number;average_seconds:number|null};takeover:{taken_over:number;pending:number;rate:number|null};rework?:{works?:number|null}|null};items:Item[];total:number;offset:number;limit:number};
 
-export default function OperationsPanel({api,en,employees,departments,refreshSignal,onTrace}:{api:Api;en:boolean;employees:Employee[];departments:{id:string;name:string}[];refreshSignal:unknown;onTrace:(id:string)=>void}){
+export default function OperationsPanel({api,en,employees,jobs,departments,refreshSignal,onTrace}:{api:Api;en:boolean;employees:Employee[];jobs:Job[];departments:{id:string;name:string}[];refreshSignal:unknown;onTrace:(id:string)=>void}){
   const t=(cn:string,english:string)=>en?english:cn;
   const [filters,setFilters]=useState<Record<string,string>>({});const [offset,setOffset]=useState(0);
   const [result,setResult]=useState<{path:string;data?:Operations;error?:string}|null>(null);
@@ -40,6 +41,7 @@ export default function OperationsPanel({api,en,employees,departments,refreshSig
       <label>{t('搜索工作','Search work')}<input name="q" maxLength={500} placeholder={t('标题或编号','Title or ID')}/></label>
       <label>{t('状态','Status')}<select name="status"><option value="">{t('全部状态','All states')}</option>{Object.entries(states).map(([id,text])=><option key={id} value={id}>{text[en?1:0]}</option>)}</select></label>
       <label>{t('数字员工','Digital employee')}<select name="employee"><option value="">{t('全部员工','All employees')}</option>{employees.map(e=><option key={e.id} value={e.id}>{e.definition.name}</option>)}</select></label>
+      <label>{t('参与岗位','Participating job')}<select name="job_id"><option value="">{t('全部岗位','All jobs')}</option>{jobs.map(j=><option key={j.id} value={j.id}>{j.name}{j.active?'':t('（已停用）',' (retired)')}</option>)}</select></label>
       <label>{t('部门','Department')}<select name="department_id"><option value="">{t('全部部门','All departments')}</option>{departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
       <div className="org-filters"><label className="org-checkbox"><input type="checkbox" name="attention" value="true"/>{t('需关注','Needs attention')}</label></div>
       <button type="submit">{t('查询','Apply')}</button>
@@ -64,7 +66,7 @@ export default function OperationsPanel({api,en,employees,departments,refreshSig
           <td>{x.status==='completed'?duration(x.elapsed_seconds,en):'—'}</td>
           <td>{x.takeover_pending?t('待确认','Pending'):x.taken_over?t('已接管','Taken over'):t('无','None')}</td>
           <td>{x.runs.map(r=><div key={r.round_number}><small>{t('第','Round ')}{r.round_number}{t('轮','')} · {r.reported_cost?`${r.reported_cost.amount} ${r.reported_cost.unit} · ${new Date(r.reported_cost.recorded_at*1000).toLocaleString()}`:t('未知','Unknown')}</small></div>)}</td>
-          <td>{x.runs.map(r=><div key={r.round_number}><small>{t('第','Round ')}{r.round_number}{t('轮','')} · <code>{r.run_id}</code></small></div>)}<button onClick={()=>onTrace(x.id)}>{t('查看工作与成果','View work & results')}</button></td>
+          <td>{x.runs.map(r=><div key={r.round_number}><small>{t('第','Round ')}{r.round_number}{t('轮','')} · {r.job_id?jobs.find(j=>j.id===r.job_id)?.name||r.job_id:t('岗位未知','Unknown job')}{r.employee_revision!=null&&<> · {t('员工配置','Employee revision')} {r.employee_revision}</>}<br/><code>{r.run_id}</code></small></div>)}<button onClick={()=>onTrace(x.id)}>{t('查看工作与成果','View work & results')}</button></td>
         </tr>)}</tbody>
       </table></div></div>}
       {(data.total>data.limit||data.offset>0)&&<div className="non1-actions"><button disabled={!data.offset} onClick={()=>setOffset(Math.max(0,data.offset-data.limit))}>{t('上一页','Previous')}</button><span>{data.items.length?`${data.offset+1}–${data.offset+data.items.length}`:0} / {data.total}</span><button disabled={data.offset+data.limit>=data.total} onClick={()=>setOffset(data.offset+data.limit)}>{t('下一页','Next')}</button></div>}

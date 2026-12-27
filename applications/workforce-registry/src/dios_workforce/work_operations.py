@@ -2,8 +2,10 @@
 import csv
 import io
 import json
+from functools import cache
 from fastapi import Depends, Query
 from fastapi.responses import Response
+from .registry import RegistryError
 from .work_api import Board
 
 ATTENTION={'execution_failed','takeover_pending','awaiting_human','dispatching','unknown'}
@@ -25,7 +27,14 @@ def export_csv(items):
     return out.getvalue().encode('utf-8-sig')
 
 
-def summarize(b,views,attention=False):
+def summarize(b,views,attention=False,job_id=''):
+    @cache
+    def job(employee,revision):
+        try:return b.r.revision(employee,revision).get('job_id')
+        except RegistryError as exc:
+            if str(exc)!='REVISION_NOT_FOUND':raise
+            return None
+
     db=b.r.db;started={};ended={};revisions={};costs={};items=[];untraced=0
     for x in db.execute("""SELECT work_id,kind,details,created FROM work_events
             WHERE kind IN ('dispatched','observed','completion_condition_met','human_decision') ORDER BY sequence"""):
@@ -39,7 +48,11 @@ def summarize(b,views,attention=False):
     for view in views:
         id=view['id']
         rounds=[json.loads(x[0]) for x in db.execute('SELECT snapshot FROM work_rounds WHERE work_id=? ORDER BY round_number',(id,))]
-        runs=[dict(round_number=x['round_number'],run_id=x['run_id'],reported_cost=costs.get((id,x['run_id']))) for x in rounds+[view] if x['run_id']]
+        runs=[dict(round_number=x['round_number'],run_id=x['run_id'],reported_cost=costs.get((id,x['run_id'])),
+                   employee_revision=x.get('employee_revision'),job_id=job(x['employee'],x.get('employee_revision')))
+              for x in rounds+[view] if x['run_id']]
+        # A job selects the whole work item, even when a later round used another job.
+        if job_id and not any(x['job_id']==job_id for x in runs):continue
         if not runs:
             if not attention:untraced+=1
             continue
@@ -65,18 +78,18 @@ def summarize(b,views,attention=False):
 
 def install(router,state,actor):
     @router.get('/work-operations')
-    async def operations(q:str=Query('',max_length=500),status:str='',employee:str='',department_id:str='',
+    async def operations(q:str=Query('',max_length=500),status:str='',employee:str='',department_id:str='',job_id:str='',
                          attention:bool=False,offset:int=Query(0,ge=0),limit:int=Query(50,ge=1,le=100),who=Depends(actor)):
         async with state(who) as (r,o,access):
             b=Board(r,o,access)
-            summary,items=summarize(b,b.selected(q,status,employee,department_id),attention)
+            summary,items=summarize(b,b.selected(q,status,employee,department_id),attention,job_id)
             return dict(summary=summary,items=items[offset:offset+limit],total=len(items),offset=offset,limit=limit)
 
     @router.get('/work-operations/export')
-    async def export(q:str=Query('',max_length=500),status:str='',employee:str='',department_id:str='',
+    async def export(q:str=Query('',max_length=500),status:str='',employee:str='',department_id:str='',job_id:str='',
                      attention:bool=False,who=Depends(actor)):
         async with state(who) as (r,o,access):
             b=Board(r,o,access)
-            _,items=summarize(b,b.selected(q,status,employee,department_id),attention)
+            _,items=summarize(b,b.selected(q,status,employee,department_id),attention,job_id)
             return Response(export_csv(items),media_type='text/csv',
                 headers={'Content-Disposition':'attachment; filename="work-operations.csv"','Cache-Control':'no-store'})

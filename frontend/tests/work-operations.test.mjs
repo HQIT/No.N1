@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import {duration,operationsPath,percent} from '../src/apps/workforce/workModel.ts';
 
 test('listing and export share filters; only the listing is paginated',()=>{
- const filters={q:'月报 & x',status:'completed',employee:'',department_id:'d1',url:'https://evil.invalid'};
+ const filters={q:'月报 & x',status:'completed',employee:'',department_id:'d1',job_id:'j1',url:'https://evil.invalid'};
  const list=new URL(operationsPath(filters,50),'http://local');
  const file=new URL(operationsPath(filters),'http://local');
  assert.equal(list.pathname,'/work-operations');
  assert.equal(file.pathname,'/work-operations/export');
- assert.deepEqual(Object.fromEntries(file.searchParams),{q:'月报 & x',status:'completed',department_id:'d1'});
+ assert.deepEqual(Object.fromEntries(file.searchParams),{q:'月报 & x',status:'completed',department_id:'d1',job_id:'j1'});
  assert.deepEqual(Object.fromEntries(list.searchParams),{...Object.fromEntries(file.searchParams),offset:'50'});
  assert.equal(operationsPath({},0),'/work-operations');
  assert.equal(operationsPath({}),'/work-operations/export');

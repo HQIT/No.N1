@@ -46,7 +46,7 @@ class WorkOperationsTests(unittest.IsolatedAsyncioTestCase):
         for who in ('admin','reader'):
             result=await self.req('GET','/work-operations',who=who)
             self.assertEqual([x['id'] for x in result['items']],[row['id']])
-            self.assertEqual(result['items'][0]['runs'],[dict(round_number=1,run_id=row['run_id'],reported_cost=None)])
+            self.assertEqual(result['items'][0]['runs'],[dict(round_number=1,run_id=row['run_id'],reported_cost=None,employee_revision=1,job_id=None)])
         for path in ('/work-operations','/work-operations?department_id='+self.dep):
             hidden=await self.req('GET',path,who='scoped')
             self.assertEqual((hidden['total'],hidden['items']),(0,[]))
@@ -55,6 +55,47 @@ class WorkOperationsTests(unittest.IsolatedAsyncioTestCase):
                             ('employee=missing',0),('department_id='+self.dep,1),('department_id='+self.other,0)]:
             self.assertEqual((await self.req('GET','/work-operations?'+query))['total'],total,query)
         self.assertEqual(self.runtime.reads,reads)
+
+    async def test_job_filter_uses_each_run_revision_before_paging_and_export(self):
+        async def change_job(name):
+            job=await self.req('POST','/jobs',dict(name=name,responsibilities='复核资料'))
+            r=Registry(self.path/'state')
+            try:
+                draft=r.revise('employee','assistant',1,dict(job_id=job['id']),expected_version=r.get('employee')['version'])
+                await r.publish('employee',self.runtime,expected_version=draft['version'])
+            finally:r.close()
+            return job['id']
+
+        await self.create(key='draft');await self.start('unassigned')
+        old=await change_job('资料审查')
+        row=await self.start('review','manual');self.runtime.state='succeeded'
+        row=await self.action(row,'refresh');row=await self.action(row,'confirm',decision='reject',note='补充出处')
+        new=await change_job('资料复核')
+        row=await self.action(row,'rework',key='again',goal='补充出处');row=await self.action(row,'dispatch')
+        await self.req('PUT','/jobs/'+old,dict(name='资料审查',responsibilities='复核资料',active=False,expected_version=1))
+        other=await self.start('other');reads=self.runtime.reads
+        query='?job_id='+old
+        prior=await self.req('GET','/work-operations'+query,who='reader')
+        self.assertEqual([x['id'] for x in prior['items']],[row['id']])
+        self.assertEqual((prior['summary']['traced_work'],prior['summary']['untraced_work']),(1,0))
+        runs=prior['items'][0]['runs']
+        self.assertEqual([(x['job_id'],x['employee_revision']) for x in runs],[(old,2),(new,3)])
+        self.assertEqual(json.loads((await self.export(query,who='reader'))[0]['runs']),runs)
+        self.assertEqual((await self.req('GET','/work-operations'+query,who='scoped'))['total'],0)
+        self.assertEqual(await self.export(query,who='scoped'),[])
+        query='?job_id='+new+'&employee=employee'
+        page=await self.req('GET','/work-operations'+query+'&limit=1&offset=1')
+        self.assertEqual((page['total'],page['summary']['traced_work'],page['items']),(2,2,prior['items']))
+        self.assertEqual([x['id'] for x in await self.export(query)],[other['id'],row['id']])
+        self.assertEqual(self.runtime.reads,reads)
+
+    async def test_missing_employee_revision_keeps_run_with_unknown_job(self):
+        row=await self.start('legacy')
+        self.sql('UPDATE work_items SET employee_revision=NULL WHERE id=?',(row['id'],))
+        result=await self.req('GET','/work-operations')
+        self.assertEqual(result['items'][0]['runs'],[dict(round_number=1,run_id=row['run_id'],reported_cost=None,
+            employee_revision=None,job_id=None)])
+        self.assertEqual(await self.export('?job_id=missing'),[])
 
     async def test_empty_and_untraced_work_have_no_rates(self):
         await self.create(key='draft')
@@ -176,7 +217,7 @@ class WorkOperationsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rows[second['id']]['elapsed_seconds'],'unknown')
         for row in (first,second):
             self.assertEqual((rows[row['id']]['completed'],rows[row['id']]['cost']),('true','unknown'))
-            self.assertEqual(json.loads(rows[row['id']]['runs']),[dict(round_number=1,run_id=row['run_id'],reported_cost=None)])
+            self.assertEqual(json.loads(rows[row['id']]['runs']),[dict(round_number=1,run_id=row['run_id'],reported_cost=None,employee_revision=1,job_id=None)])
 
     async def test_reported_cost_keeps_latest_snapshot_without_totals(self):
         def usage(*items):return dict(evidence_level='agent_reported',settlement='unreconciled',items=list(items))

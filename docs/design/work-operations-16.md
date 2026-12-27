@@ -6,9 +6,11 @@
 
 查询与 CSV 导出均支持可选参数 `attention=true`，用于主管复核。结果仅含有 Run 记录，且状态为 `execution_failed/takeover_pending/awaiting_human/dispatching/unknown` 或 `takeover_pending` 标记为真的工作。该条件与其他筛选叠加，先于汇总、分页和导出生效，此时 `untraced_work` 为 0；首次派发尚无 `run_id` 的工作不在其中。默认 `false`，结果与原接口一致。
 
+查询与 CSV 导出支持可选参数 `job_id`，筛选有该岗位参与执行的工作。岗位取自每轮 Run 绑定的员工配置版本，换岗、停用或新建草稿不改变历史归属。任一轮匹配即可，汇总中每项工作只计一次，明细保留所有轮次。不同岗位的结果可能重叠。无 Run 或所有轮次岗位未知的工作不匹配具体岗位。
+
 ## 运营页面
 
-`/governance` 展示汇总指标与分页明细，支持按标题或编号、状态、员工、部门筛选。明细列出各轮 `run_id`，并可打开对应的工作详情。费用列逐个 Run 显示会话报告费用（未对账），总费用显示为未知。
+`/governance` 展示汇总指标与分页明细，支持按标题或编号、状态、员工、参与岗位、部门筛选。明细列出各轮岗位、员工配置版本与 `run_id`，并可打开对应的工作详情。费用列逐个 Run 显示会话报告费用（未对账），总费用显示为未知。
 
 “导出 CSV”以当前筛选请求 `GET /api/v1/work-operations/export`，沿用页面登录凭据，不带分页参数。响应类型须为 `text/csv`。
 
@@ -25,6 +27,7 @@
 | `takeover.pending` | 接管待确认的工作数，不计入接管率 |
 | `items[].revision_requests` | 该工作各轮已记录的人工退回次数，即 `human_decision` 事件中 `decision=reject` 的数量；自动完成和失败重试不计入 |
 | `rework.works` | `revision_requests` 大于 0 的 `traced_work` 数量 |
+| `items[].runs[].employee_revision`、`items[].runs[].job_id` | 派发时绑定的员工配置版本及其中的岗位 ID，缺失时为 `null`。页面按 ID 显示岗位目录当前名称 |
 | `items[].runs[].reported_cost` | 该 Run 最近一次观测中最新的会话累计费用快照，由 Agent 报告、尚未对账；含 `amount/unit/attempt_id/sequence/recorded_at`，缺失或格式无效时为 `null` |
 | `cost` | 固定为 `status=unknown, value=null`；会话快照不跨 Run 相加 |
 
@@ -36,11 +39,11 @@
 
 ## CSV 导出
 
-`GET /api/v1/work-operations/export` 使用相同的认证、部门范围和 `q/status/employee/department_id` 筛选，一次返回全部匹配明细，不分页。每行对应 `items` 中的一项工作，口径与汇总一致；没有 Run 记录的工作不导出。
+`GET /api/v1/work-operations/export` 使用相同的认证、部门范围和 `q/status/employee/department_id/job_id/attention` 筛选，一次返回全部匹配明细，不分页。每行对应 `items` 中的一项工作，口径与汇总一致。没有 Run 记录的工作不导出。
 
 - 文件为带 BOM 的 UTF-8 CSV，列名与 `items` 字段相同，响应为 `Cache-Control: no-store`。
 - 空值写为 `unknown`，包括未完成工作的用时和全部费用；布尔值写为 `true/false`。
-- `runs` 列为 JSON 数组，保留各轮 `round_number`、`run_id` 与 `reported_cost`。
+- `runs` 列为 JSON 数组，保留各轮 `round_number`、`run_id`、`employee_revision`、`job_id` 与 `reported_cost`。
 - 文本以 `=`、`+`、`-`、`@`（含全角形式及前置空白）或制表符、换行符开头时，前面加单引号，防止电子表格执行公式。
 
 ## 后续工作
