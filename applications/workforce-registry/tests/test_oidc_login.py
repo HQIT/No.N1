@@ -117,6 +117,193 @@ class OIDCLoginTests(unittest.IsolatedAsyncioTestCase):
         self.client.cookies.set('non1_session', sid)
         self.assertEqual((await self.client.get('/api/v1/state')).status_code, 401)
 
+    async def test_grant_audit_uses_authenticated_subject(self):
+        from types import SimpleNamespace
+        from fastapi import HTTPException
+        from dios_workforce.authorization import Authorization, scim_group_id
+        from dios_workforce.directory import Directory
+        from dios_workforce.external_access import prepare_grant_set
+        from dios_workforce.organization import Organization
+        from dios_workforce.registry import Registry
+
+        await self.login()
+        session = (await self.client.get('/api/v1/auth/session')).json()
+        headers = {'origin': self.origin, 'x-csrf-token': session['csrf_token'], 'actor': 'untrusted'}
+        request = SimpleNamespace(method='PUT', cookies=self.client.cookies, headers=headers)
+        registry = Registry(self.root/'state')
+        self.addCleanup(registry.close)
+        organization = Organization(registry)
+        Directory(organization)
+        auth = Authorization(organization)
+        with registry.db:
+            registry.db.execute('INSERT INTO non1_directory_resources VALUES (?,?,?,?)',
+                                ('hr', 'groups', 'g/1', json.dumps(dict(name='group', members=[]))))
+        group = scim_group_id('hr', 'g/1')
+        auth.grant(group, dict(expected_version=0, grants=[dict(role='organization_admin', department_ids=[])]),
+                   session['actor'])
+        login = OIDCLogin(self.config)
+        async def prepare(actor):
+            return await prepare_grant_set(auth, login, request, actor=actor, group_id=group,
+                                           source='hr', resource='g/1', version=7)
+        payload = await prepare(session['actor'])
+        self.assertEqual(payload['operatorSubject'], self.subject)
+        self.assertEqual(payload['subject'], 'g/1')
+        self.assertEqual(payload['expectedVersion'], 7)
+        self.assertEqual(payload['items'], [dict(role='organization_admin', scope=dict(type='*', id='*'))])
+        with self.assertRaisesRegex(RegistryError, 'OIDC_ACTOR_MISMATCH'):
+            await prepare('untrusted')
+        headers['authorization'] = 'Bearer untrusted'
+        with self.assertRaisesRegex(RegistryError, 'OIDC_SESSION_REQUIRED'):
+            await prepare(session['actor'])
+        del headers['authorization'], headers['x-csrf-token']
+        with self.assertRaises(HTTPException) as denied:
+            await prepare(session['actor'])
+        self.assertEqual(denied.exception.status_code, 403)
+
+    async def external_app(self, *, base_url='https://access.example.test', token='fixture-query'):
+        from dios_workforce.authorization import Authorization
+        from dios_workforce.organization import Organization
+        from dios_workforce.registry import Registry
+
+        token_file = self.root/'query.token'
+        token_file.write_text(token)
+        token_file.chmod(0o600)
+        self.config.update(authorization_mode='external', access_service=dict(
+            base_url=base_url, token_file=str(token_file), allow_loopback_http=True))
+        registry = Registry(self.root/'state')
+        try:
+            organization = Organization(registry)
+            organization.root('Test')
+            for dep in ('A', 'B', 'C'):
+                organization.save_department(dict(name=dep, active=True, expected_version=0), 'test', new_id=dep)
+            member = organization.save_member(dict(name='Test', department_id='A', active=True, expected_version=0,
+                memberships=[dict(department_id=d) for d in ('A', 'B')]), 'test')
+            auth = Authorization(organization)
+            auth.bind('mapped-admin', dict(member_id=member['id'], expected_version=0), 'test', self.config)
+            group = auth.save_group(dict(name='Local', member_ids=[member['id']], active=True, expected_version=0), 'test')
+            auth.grant(group['id'], dict(grants=[dict(role='organization_admin', department_ids=[])],
+                                         expected_version=0), 'test')
+        finally:
+            registry.close()
+        await self.client.aclose()
+        self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(self.config)), base_url=self.origin)
+        await self.login()
+        session = (await self.client.get('/api/v1/auth/session')).json()
+        return {'origin': self.origin, 'x-csrf-token': session['csrf_token']}
+
+    async def test_external_scopes_revocation_and_unavailable_never_use_local_admin(self):
+        bearer = self.root/'operator.token'
+        bearer.write_text('test-only'*4)
+        bearer.chmod(0o600)
+        self.config['operators'][0]['token_file'] = str(bearer)
+        headers = await self.external_app()
+        scopes = {'A': ['non1.read', 'non1.manage'], 'B': ['non1.read']}
+        async def service(request):
+            body = json.loads(request.content)
+            self.assertEqual(request.headers['authorization'], 'Bearer fixture-query')
+            self.assertEqual((body['issuer'], body['subject']), (self.issuer, self.subject))
+            self.assertNotIn('cookie', request.headers)
+            scope = body['scope']['id']
+            self.assertIn(scope, ('*', 'A', 'B'))
+            if scope == 'B' and failure:
+                if isinstance(failure, Exception):
+                    raise failure
+                return failure
+            permissions = scopes.get(scope, [])
+            return httpx.Response(200, json=dict(allowed=body['permission'] in permissions,
+                roles=['test'] if permissions else [], permissions=permissions, grants=[],
+                capabilities=['non1.manage', 'non1.organization.manage']))
+        failure = None
+        with patch.object(httpx.AsyncHTTPTransport, 'handle_async_request', side_effect=service):
+            state = (await self.client.get('/api/v1/state')).json()
+            self.assertEqual(state['access'], dict(department_ids=['A','B'], write_department_ids=['A'],
+                                                    manage_hierarchy=False, sources=[]))
+            async def create(d):
+                return await self.client.post('/api/v1/spaces', json=dict(name='Test', department_id=d), headers=headers)
+            space = (await create('A')).json()
+            self.assertEqual((await create('B')).status_code, 403)
+            self.assertEqual((await create('C')).status_code, 403)
+            token = {'authorization': 'Bearer ' + bearer.read_text()}
+            self.assertEqual((await self.client.get('/api/v1/state', headers=token)).status_code, 401)
+            scopes.pop('A')
+            self.assertEqual((await self.client.get('/api/non1/spaces')).json()['items'], [])
+            self.assertEqual((await self.client.get('/api/v1/spaces/'+space['id'])).status_code, 403)
+            scopes['A'] = ['non1.read', 'non1.manage']
+            for failure in (httpx.ConnectError('offline'), httpx.ReadTimeout('timeout'),
+                            httpx.Response(503), httpx.Response(200, json={'allowed':True})):
+                self.assertEqual((await create('A')).status_code, 503)
+            failure = None
+            self.assertEqual(len((await self.client.get('/api/v1/spaces')).json()['items']), 1)
+
+    async def test_external_organization_admin_readonly_reconciliation_and_local_write_lock(self):
+        from runpy import run_path
+        from dios_workforce.registry import Registry
+        compare = run_path(str(Path(__file__).resolve().parents[3]/'scripts/reconcile_access.py'))['compare']
+        headers = await self.external_app()
+        permissions = ['non1.read', 'non1.manage', 'non1.organization.manage']
+        async def service(request):
+            if revoke:
+                registry = Registry(self.root/'state')
+                with registry.db:
+                    registry.db.execute('UPDATE non1_members SET active=0')
+                registry.close()
+            return httpx.Response(200, json=dict(allowed=json.loads(request.content)['permission'] in permissions,
+                roles=['organization_admin'], permissions=permissions, grants=[], capabilities=permissions))
+        revoke = False
+        with patch.object(httpx.AsyncHTTPTransport, 'handle_async_request', side_effect=service):
+            self.assertTrue((await self.client.get('/api/v1/state')).json()['access']['manage_hierarchy'])
+            self.assertEqual((await self.client.get('/api/v1/authorization')).status_code, 403)
+            self.assertEqual((await self.client.post('/api/non1/authorization/groups', json=dict(name='local'),
+                                                      headers=headers)).status_code, 403)
+            db = self.root/'state/registry.sqlite'
+            before = db.read_bytes()
+            report = await compare(self.config)
+            self.assertEqual(report['queried'], 1)
+            self.assertEqual(report['local_digest'], report['external_digest'])
+            self.assertEqual(report['differences'], [])
+            permissions.remove('non1.organization.manage')
+            report = await compare(self.config)
+            self.assertEqual(report['differences'][0]['external']['manage'], ['A', 'B'])
+            self.assertNotIn(self.subject, json.dumps(report))
+            self.assertEqual(db.read_bytes(), before)
+            revoke = True
+            self.assertEqual((await self.client.get('/api/v1/state')).status_code, 403)
+            revoke = False
+            self.assertEqual((await self.client.get('/api/v1/state')).status_code, 403)
+
+    async def test_external_binding_cannot_be_missing_or_disagree_with_directory(self):
+        from dios_workforce.organization import Organization
+        from dios_workforce.registry import Registry
+
+        await self.external_app()
+        registry = Registry(self.root/'state')
+        try:
+            other = Organization(registry).save_member(dict(name='Other', department_id='A', active=True,
+                                                            expected_version=0), 'test')
+            with registry.db:
+                registry.db.execute("INSERT INTO non1_directory_ownership VALUES (?, 'hr', 'users', 'u2')",
+                                    (other['id'],))
+        finally:
+            registry.close()
+        operator = self.config['operators'][0]
+        operator['directory_binding'] = dict(source='hr', resource_id='u2')
+        with patch.object(httpx.AsyncHTTPTransport, 'handle_async_request') as service:
+            self.assertEqual((await self.client.get('/api/v1/state')).status_code, 403)
+            del operator['directory_binding']
+            registry = Registry(self.root/'state')
+            with registry.db:
+                registry.db.execute('DELETE FROM non1_access_bindings')
+            registry.close()
+            self.assertEqual((await self.client.get('/api/v1/state')).status_code, 403)
+            service.assert_not_called()
+
+    async def test_external_config_requires_explicit_source_and_protected_transport(self):
+        for overrides in (dict(authorization_mode='unknown'), dict(authorization_mode='external'),
+                          dict(authorization_mode='external', access_service=dict(
+                              base_url='http://access.example.test', token_file='unused', allow_loopback_http=True))):
+            with self.assertRaises(RegistryError):
+                create_app(dict(self.config, **overrides))
+
     async def test_state_is_bound_to_browser_and_single_use(self):
         await self.start()
         name = next(key for key in self.client.cookies if key.startswith('non1_login_'))
