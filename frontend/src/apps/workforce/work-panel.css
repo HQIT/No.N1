@@ -18,7 +18,8 @@
 .work-goal p{font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
 .work-history summary{cursor:pointer;margin:12px 0;color:var(--wb-blue)}
 .work-history article{overflow-wrap:anywhere}
-.work-history blockquote{margin:12px 0;padding-inline-start:12px;border-inline-start:3px solid var(--wb-line)}
+.work-result .work-history h3{font-size:14px;margin:20px 0 0}
+.work-history blockquote{white-space:pre-wrap;line-height:1.7;margin:12px 0;padding-inline-start:12px;border-inline-start:3px solid var(--wb-line)}
 .work-answer>*+*{margin-top:12px}
 .work-summary>section,.work-summary>.work-events{margin-top:20px}
 .work-summary h3,.work-summary h4{margin:0 0 8px}
