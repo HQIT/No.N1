@@ -34,7 +34,7 @@ dios-workitem --state-dir /srv/workforce/state unregistered-uploads --verify-con
 
 ### 暂停单笔登记
 
-状态目录所有者从清单选择一笔有本地回执的 `upload_id`。所有写入实例须支持登记暂停。下列命令沿用原执行账户，要求 DiOS 服务端和 SDK 支持 [发布核对](https://github.com/HQIT/DiOS/pull/110)。
+状态目录所有者从清单选择一笔有本地回执的 `upload_id`。所有写入实例须支持登记暂停。下列命令沿用原执行账户，依赖 [DiOS 服务端发布核对](https://github.com/HQIT/DiOS/pull/110)和[锁定的 SDK 0.1.26](../../contracts/dios.lock.json)。
 
 ```bash
 dios-workitem --state-dir "$STATE_DIR" pause-upload --id "$UPLOAD_ID" --verify-config "$SERVICE_CONFIG"
