@@ -7,6 +7,7 @@ import hmac
 import ipaddress
 import json
 import math
+import re
 import os
 from pathlib import Path
 import secrets
@@ -183,6 +184,8 @@ class OIDCLogin:
 
     @staticmethod
     def return_path(value):
+        if isinstance(value, str) and re.fullmatch(r"/api/v1/work-items/[A-Za-z0-9_-]{1,128}/desk(?:/approvals)?", value):
+            return value
         return value if (isinstance(value, str) and value.startswith('/') and not value.startswith('//')
                          and '\\' not in value and not any(ord(c) < 32 for c in value)
                          and not value.startswith('/api/') and len(value) <= 2048) else '/'

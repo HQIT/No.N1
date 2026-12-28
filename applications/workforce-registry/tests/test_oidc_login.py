@@ -96,6 +96,13 @@ class OIDCLoginTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.headers['location'], '/organization')
         return response
 
+    async def test_return_to_work_desk_only(self):
+        desk = '/api/v1/work-items/a_1-b/desk'
+        for target in (desk, desk + '/approvals', desk + '/../semantics', desk + '/approvals?next=/'):
+            await self.start(target)
+            response = await self.callback()
+            self.assertEqual(response.headers['location'], target if target in (desk, desk + '/approvals') else '/')
+
     async def test_login_cookie_permissions_csrf_logout_and_replay(self):
         response = await self.login()
         cookie = response.headers.get_list('set-cookie')[0]

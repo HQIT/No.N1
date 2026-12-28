@@ -39,14 +39,16 @@ def table(r):
     source_id TEXT NOT NULL,binding_id TEXT NOT NULL,payload TEXT NOT NULL,recorded_at REAL NOT NULL,
     PRIMARY KEY(work_id,round_number,invocation_id,source_id))''')
 
-def install(router,state,actor,client,*,semantic=None):
+def install(router,state,actor,client,*,semantic=None, citation_state=None):
+    def scoped(who,work_id):
+        return citation_state(who,work_id) if citation_state else state(who)
     from .access import AccessDenied
     def require_evidence(work_id,access):
         if semantic is not None and not semantic.can_cite(work_id,access):
             raise AccessDenied('SEMANTIC_EVIDENCE_REQUIRED')
     @router.post('/work-items/{work_id}/knowledge/refresh')
     async def refresh(work_id:str,value:Refresh,who=Depends(actor)):
-        async with state(who) as (r,o,a):
+        async with scoped(who,work_id) as (r,o,a):
             require_evidence(work_id,a)
             b=Board(r,o,a);row=b.get(work_id,True);check(row['employee'] and row['run_id'],'WORK_EXECUTION_REQUIRED')
             a.require_employee(o,row['employee']);c=client(o.assignment(row['employee'])['account'])
@@ -110,7 +112,7 @@ def install(router,state,actor,client,*,semantic=None):
                             {key:p['selector'].get(key) for key in ('type','start','end')} for p in passages])
                         check(await excerpts(c,payload)==[p.get('text') for p in passages], 'KNOWLEDGE_RESULT_INVALID')
                     pending.append((call['id'],binding['id'],payload))
-        async with state(who) as (r,o,a):
+        async with scoped(who,work_id) as (r,o,a):
             require_evidence(work_id,a)
             current=Board(r,o,a).get(work_id,True);check(current['version']==row['version'] and current['run_id']==row['run_id'],'WORK_ITEM_VERSION_CONFLICT')
             k=Knowledge(r,o,a);table(r)
@@ -130,7 +132,7 @@ def install(router,state,actor,client,*,semantic=None):
         from .registry import RegistryError
         isolated=(AccessDenied,RegistryError,WorkloadError,TimeoutError,OSError)
         receipt=('run_id','attempt_id','session_id','result_object_ref')
-        async with state(who) as (r,o,a):
+        async with scoped(who,work_id) as (r,o,a):
             require_evidence(work_id,a)
             Board(r,o,a).get(work_id);k=Knowledge(r,o,a);table(r);items=[];rows=[];reads={}
             for row in r.db.execute('SELECT * FROM non1_work_citations WHERE work_id=? ORDER BY round_number,recorded_at',(work_id,)):
@@ -173,7 +175,7 @@ def install(router,state,actor,client,*,semantic=None):
         for row,payload,key in rows:
             state_value,extra=results.get(key) or ('unavailable',{});payload.update(extra)
             items.append(dict(round_number=row['round_number'],invocation_id=row['invocation_id'],recorded_at=row['recorded_at'],state=state_value,**(payload if state_value!='unavailable' else {'source_id':row['source_id']})))
-        async with state(who) as (r,o,a):
+        async with scoped(who,work_id) as (r,o,a):
             require_evidence(work_id,a)
             Board(r,o,a).get(work_id);k=Knowledge(r,o,a)
             for binding,ref,account in snapshots:

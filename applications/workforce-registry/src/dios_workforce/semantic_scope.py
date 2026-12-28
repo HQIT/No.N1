@@ -1,5 +1,6 @@
 """Resolve a work's published materials under the authenticated registry lock."""
 
+import asyncio
 import json
 
 from .access import Access, AccessDenied
@@ -120,3 +121,49 @@ async def resolve(r, organization, access, work_id, client, department, *, requi
         "account": account,
         "members": members,
     }
+
+
+def identity_snapshot(o, operators, keys, department, external):
+    """Only server-bound employees in the work department may participate."""
+    from .external_access import external_scope
+
+    auth = Authorization(o)
+    result = {}
+    for operator in operators:
+        key = operator["id"]
+        if key not in keys or not operator.get('enabled', True) or not operator.get('oidc_subject'):
+            continue
+        try:
+            scope = external_scope(auth, operator)
+        except AccessDenied:
+            continue
+        if department not in scope[1]:
+            continue
+        member = scope[0]
+        row = auth.db.execute("SELECT version FROM non1_access_bindings WHERE operator=?", (key,)).fetchone()
+        if not external and not Access(auth.resolve(operator)).allows(department):
+            continue
+        result[key] = (member, operator['oidc_subject'], row['version'], o.get('members',member)['version'],
+                       o.get('departments',department)['version'])
+    return result
+
+
+async def work_participants(snapshot, operators, issuer, department, external, organization=None):
+    from .external_access import semantic_proof
+
+    result = {}
+    local = participants(organization,operators) if not external else None
+    limit = asyncio.Semaphore(4)
+
+    async def check_operator(operator):
+        key = operator['id']
+        member, subject, *_ = snapshot[key]
+        async with limit:
+            proof = (await semantic_proof(external, issuer, operator, department)
+                     if external else local(key)[0])
+        if proof:
+            result[key] = dict(person=member, subject=subject, groups=sorted({row[0] for row in proof if row[0]}) if external else [],
+                               version=digest([issuer, department, snapshot[key], proof]))
+
+    await asyncio.gather(*(check_operator(op) for op in operators if op['id'] in snapshot))
+    return result
