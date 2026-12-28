@@ -62,6 +62,7 @@ def summarize(b,views,attention=False,job_id='',q=''):
         elif x['kind']=='observed':
             details=json.loads(x['details'])
             metrics=dict(reported_cost=details.get('reported_cost'))
+            if 'settlements' in details:metrics['settlements']=details['settlements']
             if 'timing' in details:metrics['timing']=details['timing']
             observations[x['work_id'],details.get('run_id')]=metrics
         else:
@@ -105,6 +106,7 @@ def summarize(b,views,attention=False,job_id='',q=''):
     total=len(items);completed=sum(x['completed'] for x in items);taken=sum(x['taken_over'] for x in items)
     known=[x['elapsed_seconds'] for x in items if x['elapsed_seconds'] is not None]
     return dict(traced_work=total,untraced_work=untraced,
+        reconciled_runs=sum(any(v['amount'] is not None for v in r.get('settlements',())) for x in items for r in x['runs']),
         pending_groups=len(pending_groups),overdue=sum(x['deadline_status']=='overdue' for x in items),
         cost_coverage=dict(reported=sum(r['reported_cost'] is not None for x in items for r in x['runs']),
                            runs=sum(len(x['runs']) for x in items)),

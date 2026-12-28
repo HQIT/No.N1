@@ -286,9 +286,17 @@ def install(router,state,actor,client):
         async with state(who) as (r,o,access):
             b=Board(r,o,access);row,c=execution(b,o,id)
             check(row['version']==value.expected_version,'WORK_ITEM_VERSION_CONFLICT')
-            check(row['state'] in ('running','awaiting_confirmation','execution_failed'),'WORK_ITEM_NOT_OBSERVABLE')
+            check(row['state'] in ('running','awaiting_confirmation','execution_failed','confirmed'),'WORK_ITEM_NOT_OBSERVABLE')
             try:
-                row=await b.work.observe(id,c,expected_version=value.expected_version)
+                if row['state']=='confirmed':
+                    # Late settlements must never reopen work or replace accepted evidence.
+                    await b.work.reviewer(row,c)
+                    run=await c.get(row['run_id'])
+                    check(run['id']==row['run_id'],'RUN_IDENTITY_MISMATCH')
+                    check(run['state']=='succeeded','WORK_ITEM_NOT_OBSERVABLE')
+                    b.work.record_observation(row,run,row['state'],row['evidence'])
+                else:
+                    row=await b.work.observe(id,c,expected_version=value.expected_version)
                 if row['state']=='awaiting_confirmation' and b.metadata(id)['completion']=='result':
                     await b.complete(row,c,'accept','Verified result','completion-policy',row['version'],automatic=True)
             except Exception as e:
