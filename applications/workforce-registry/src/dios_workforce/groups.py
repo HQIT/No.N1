@@ -83,7 +83,8 @@ class WorkGroups:
         evidence=await self.evidence(parent,reviewer)
         if row['state']=='coordinating' or row['evidence']!=evidence:
             with self.db:
-                self.db.execute("UPDATE work_items SET state='awaiting_group_review',evidence=?,version=version+1 WHERE id=?",(encoded(evidence),parent))
+                updated=self.db.execute("UPDATE work_items SET state='awaiting_group_review',evidence=?,version=version+1 WHERE id=? AND version=?",(encoded(evidence),parent,expected_version))
+                check(updated.rowcount==1,'WORK_ITEM_VERSION_CONFLICT')
                 self.work.event(parent,'group_collected',{'evidence_digest':digest(evidence),'children':[c['id'] for c in evidence['children']]})
         return self.work.get(parent)
 
@@ -101,7 +102,8 @@ class WorkGroups:
         evidence=await self.evidence(parent,reviewer)
         check(evidence==row['evidence'],'GROUP_EVIDENCE_CHANGED')
         with self.db:
-            self.db.execute('UPDATE work_items SET state=?,decision=?,version=version+1 WHERE id=?',
-                ('group_confirmed' if decision=='accept' else 'group_needs_revision',encoded(value),parent))
+            updated=self.db.execute('UPDATE work_items SET state=?,decision=?,version=version+1 WHERE id=? AND version=?',
+                ('group_confirmed' if decision=='accept' else 'group_needs_revision',encoded(value),parent,expected_version))
+            check(updated.rowcount==1,'WORK_ITEM_VERSION_CONFLICT')
             self.work.event(parent,'group_human_decision',dict(value,evidence_digest=digest(evidence)))
         return self.work.get(parent)
