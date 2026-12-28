@@ -7,7 +7,7 @@ import {duration,operationsPath,percent,states} from './workModel';
 import './work-panel.css';
 
 type Api=<T>(path:string,body?:unknown,method?:string)=>Promise<T>;
-type Item={id:string;title:string;status:string;employee:string|null;department_id:string|null;runs:{round_number:number;run_id:string;employee_revision?:number|null;job_id?:string|null;reported_cost?:{amount:string;unit:string;attempt_id:string;sequence:number;recorded_at:number}|null}[];elapsed_seconds:number|null;taken_over:boolean;takeover_pending:boolean;revision_requests?:number|null};
+type Item={id:string;title:string;status:string;employee:string|null;department_id:string|null;runs:{round_number:number;run_id:string;employee_revision?:number|null;job_id?:string|null;timing?:{queue_seconds:number|null;model_wait_seconds:number|null};reported_cost?:{amount:string;unit:string;attempt_id:string;sequence:number;recorded_at:number}|null}[];elapsed_seconds:number|null;taken_over:boolean;takeover_pending:boolean;revision_requests?:number|null};
 type Operations={summary:{traced_work:number;untraced_work:number;completion:{completed:number;rate:number|null};elapsed:{measured:number;unknown:number;average_seconds:number|null};takeover:{taken_over:number;pending:number;rate:number|null};rework?:{works?:number|null}|null};items:Item[];total:number;offset:number;limit:number};
 
 export default function OperationsPanel({api,en,employees,jobs,departments,refreshSignal,onTrace}:{api:Api;en:boolean;employees:Employee[];jobs:Job[];departments:{id:string;name:string}[];refreshSignal:unknown;onTrace:(id:string)=>void}){
@@ -63,7 +63,13 @@ export default function OperationsPanel({api,en,employees,jobs,departments,refre
           <td><button className="work-title" onClick={()=>onTrace(x.id)}>{x.title}</button></td>
           <td>{states[x.status]?.[en?1:0]||x.status}<br/><small className="wb-muted">{t('返工要求','Revision requests')} {x.revision_requests??t('未知','Unknown')}</small></td>
           <td>{employees.find(e=>e.id===x.employee)?.definition.name||x.employee||'—'}<br/><small className="wb-muted">{departments.find(d=>d.id===x.department_id)?.name||x.department_id||'—'}</small></td>
-          <td>{x.status==='completed'?duration(x.elapsed_seconds,en):'—'}</td>
+          <td>{x.status==='completed'?duration(x.elapsed_seconds,en):'—'}
+            {x.runs.map(r=>r.timing&&<div key={r.round_number}><small className="wb-muted">
+              {x.runs.length>1&&`${t('第','Round ')}${r.round_number}${t('轮','')} · `}
+              {t('平台排队','Queue')} {duration(r.timing.queue_seconds,en)}<br/>
+              {t('模型等待','Model wait')} {duration(r.timing.model_wait_seconds,en)}
+            </small></div>)}
+          </td>
           <td>{x.takeover_pending?t('待确认','Pending'):x.taken_over?t('已接管','Taken over'):t('无','None')}</td>
           <td>{x.runs.map(r=><div key={r.round_number}><small>{t('第','Round ')}{r.round_number}{t('轮','')} · {r.reported_cost?`${r.reported_cost.amount} ${r.reported_cost.unit} · ${new Date(r.reported_cost.recorded_at*1000).toLocaleString()}`:t('未知','Unknown')}</small></div>)}</td>
           <td>{x.runs.map(r=><div key={r.round_number}><small>{t('第','Round ')}{r.round_number}{t('轮','')} · {r.job_id?jobs.find(j=>j.id===r.job_id)?.name||r.job_id:t('岗位未知','Unknown job')}{r.employee_revision!=null&&<> · {t('员工配置','Employee revision')} {r.employee_revision}</>}<br/><code>{r.run_id}</code></small></div>)}<button onClick={()=>onTrace(x.id)}>{t('查看工作与成果','View work & results')}</button></td>

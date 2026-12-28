@@ -35,12 +35,15 @@ def summarize(b,views,attention=False,job_id=''):
             if str(exc)!='REVISION_NOT_FOUND':raise
             return None
 
-    db=b.r.db;started={};ended={};revisions={};costs={};items=[];untraced=0
+    db=b.r.db;started={};ended={};revisions={};observations={};items=[];untraced=0
     for x in db.execute("""SELECT work_id,kind,details,created FROM work_events
             WHERE kind IN ('dispatched','observed','completion_condition_met','human_decision') ORDER BY sequence"""):
         if x['kind']=='dispatched':started.setdefault(x['work_id'],x['created'])
         elif x['kind']=='observed':
-            details=json.loads(x['details']);costs[x['work_id'],details.get('run_id')]=details.get('reported_cost')
+            details=json.loads(x['details'])
+            metrics=dict(reported_cost=details.get('reported_cost'))
+            if 'timing' in details:metrics['timing']=details['timing']
+            observations[x['work_id'],details.get('run_id')]=metrics
         else:
             decision=json.loads(x['details']).get('decision')
             if decision=='accept':ended[x['work_id']]=x['created']
@@ -48,7 +51,7 @@ def summarize(b,views,attention=False,job_id=''):
     for view in views:
         id=view['id']
         rounds=[json.loads(x[0]) for x in db.execute('SELECT snapshot FROM work_rounds WHERE work_id=? ORDER BY round_number',(id,))]
-        runs=[dict(round_number=x['round_number'],run_id=x['run_id'],reported_cost=costs.get((id,x['run_id'])),
+        runs=[dict(round_number=x['round_number'],run_id=x['run_id'],**observations.get((id,x['run_id']),dict(reported_cost=None)),
                    employee_revision=x.get('employee_revision'),job_id=job(x['employee'],x.get('employee_revision')))
               for x in rounds+[view] if x['run_id']]
         # A job selects the whole work item, even when a later round used another job.
