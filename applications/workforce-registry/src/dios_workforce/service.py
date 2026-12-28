@@ -70,7 +70,7 @@ class Run(Strict):
     key: str=Field(min_length=1,max_length=120,pattern=r'^[a-zA-Z0-9._-]+$')
 
 
-def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_factory=ApprovalClient):
+def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_factory=ApprovalClient, semantic=None):
     from .jobs import Jobs
     app=FastAPI(title='No.N1', docs_url=None, redoc_url=None, openapi_url=None)
     router=APIRouter()
@@ -500,13 +500,39 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_f
     from .knowledge import install as install_knowledge
     install_knowledge(router,state,actor,knowledge_reader,client)
     from .knowledge_citations import install as install_citations
-    install_citations(router,state,actor,client)
+    install_citations(router,state,actor,client,semantic=semantic)
     from .work_api import install as install_work
     install_work(router,state,actor,client)
     from .work_operations import install as install_operations
     install_operations(router,state,actor)
     from .intervention_api import install as install_interventions
     install_interventions(router,state,actor,client,config,approval_factory)
+    if semantic is not None:
+        from dios_sdk.tasks import ApiError
+        from .semantic_scope import participants, resolve
+
+        @router.post('/work-items/{work_id}/semantics')
+        async def semantics(work_id:str, value:dict, who=Depends(knowledge_reader)):
+            async with state(who) as (r,o,a):
+                try:
+                    dept, writing = semantic.authorize(work_id, a, value)
+                    if mode != 'local':
+                        raise PermissionError
+                    participant = participants(o, operators)
+                    actor_id, _, _ = participant(str(who))
+                    scope = await resolve(r, o, a, work_id, client, dept, require_write=writing,
+                                          activating=value['kind']=='activateRelease')
+                    scope['participant'] = participant
+                    return await semantic.execute(actor_id, a, scope, value, client)
+                except ApiError as exc:
+                    if exc.status in (403,404,409):
+                        raise HTTPException(409,'SEMANTIC_SOURCE_UNAVAILABLE') from None
+                    raise
+                except (ValueError, KeyError, TypeError):
+                    raise HTTPException(409, 'SEMANTIC_VIEW_CHANGED') from None
+                except PermissionError:
+                    raise AccessDenied('SEMANTIC_ACCESS_DENIED') from None
+
     app.include_router(router,prefix="/api/v1")
     app.include_router(router,prefix="/api/non1",include_in_schema=False)
     return app

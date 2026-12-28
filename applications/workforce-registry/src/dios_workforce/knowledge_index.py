@@ -47,7 +47,7 @@ def published(r, link, account, current):
     return any((json.loads(x[0]).get('receipt') or {}).get('generation_id') == active for x in saved)
 
 
-async def work_sources(k, work, department, client):
+async def work_sources(k, work, department, client, *, with_bindings=False):
     """Select only the employee's active, published documents in this work's spaces."""
     employee = work['employee']
     assignment = k.spaces.employee(employee, department)
@@ -77,8 +77,9 @@ async def work_sources(k, work, department, client):
         target = current['target']
         check(target['object_ref']==ref and target['source_id']==row['source_id']
               and published(k.r, link['id'], account, current), 'KNOWLEDGE_NOT_INDEXED')
-        sources.append(dict(source_id=row['source_id'], source_revision=target['source_revision'],
-                            object_ref=ref, generation_id=current['active_generation_id']))
+        source = dict(source_id=row['source_id'], source_revision=target['source_revision'],
+                      object_ref=ref, generation_id=current['active_generation_id'])
+        sources.append((source, row, link, account) if with_bindings else source)
     return sources
 
 
