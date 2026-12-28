@@ -87,6 +87,8 @@ flowchart TB
 
 汇总快照按拆分顺序保存子项 ID、员工修订、轮次、Run、成果摘要和人工决策，确认时重新比对。汇总与复核写入时再次核对父级版本。读取子项期间若已有并发提交，旧请求返回 `WORK_ITEM_VERSION_CONFLICT`，保留已生效的决定和唯一审计事件。子项返工沿用原工作项 ID 并追加 Run；父级汇总采用完成的当前轮，旧轮仍可追溯。重复拆分与决策返回原结果，清单变化或冲突决策拒绝写入。
 
+岗位执行超时且结果未知时保留原轮次。接管后交回与失败后重试均保留原 Run。汇总只纳入各岗位当前轮已确认的成果，历史轮次可从运营明细追溯。
+
 父级状态为 `group_draft → coordinating → awaiting_group_review → group_confirmed / group_needs_revision`。本切片支持一层拆分；父级退回保留决策及已确认子项，重新规划与接管由后续工作承接。嵌套拆分不列为本轮或 #40 新增验收要求。
 
 独立应用库升级保留原工作项、轮次和提交键。升级前备份完整状态目录；[实际 0.3.0 旧程序验证](evidence/workitem-group-upgrade-fence-40-20261128.json)返回 `UNSUPPORTED_REGISTRY_SCHEMA`，阻止旧程序静默改派已拆分子项。DiOS 数据库和通用 API 保持原契约。

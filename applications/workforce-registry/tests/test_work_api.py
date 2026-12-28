@@ -207,7 +207,7 @@ class WorkApiTests(unittest.IsolatedAsyncioTestCase):
         scoped=await self.req('GET',f"/work-items/{child['id']}",who='scoped')
         self.assertEqual(scoped['relations'],[])
 
-    async def test_group_collects_separate_runs_and_rechecks_before_manual_review(self):
+    async def retail_group(self):
         second=Runtime()
         second.owner=dict(second.owner,id='agent-b',subject='subject:b',actor='actor:b')
         second.runs=self.runtime.runs
@@ -222,6 +222,47 @@ class WorkApiTests(unittest.IsolatedAsyncioTestCase):
         self.http=httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://test')
         rows=[await self.action(await self.create(key=k),'assign',employee=k) for k in ('employee','analyst')]
         data=dict(key='retail',title='销售复核',goal='核对两类销售额',department_id=self.dep,children=[r['id'] for r in rows])
+        return rows,second,data
+
+    async def test_group_collects_only_recovered_rounds_after_takeover_and_retry(self):
+        from test_intervention_api import Runtime as InterventionRuntime
+        self.runtime=InterventionRuntime()
+        rows,second,data=await self.retail_group()
+        parent=(await self.req('POST','/work-groups',data))['work_item']
+        first,other=[await self.action(row,'dispatch') for row in rows]
+        url='/work-items/'+first['id']
+        self.runtime.offline=True
+        await self.req('POST',url+'/refresh',dict(expected_version=first['version']),status=503)
+        self.runtime.offline=False
+        take=dict(key='check',reason='复核原表列序')
+        await self.req('POST',url+'/takeover',dict(take,expected_version=first['version']),who='scoped',status=403)
+        pending=await self.action(first,'takeover',**take)
+        self.runtime.state='cancelled'
+        owned=await self.action(pending,'takeover/reconcile')
+        second.state='failed'
+        failed=await self.action(other,'refresh')
+        await self.req('POST','/work-items/'+parent['id']+'/collect',dict(expected_version=parent['version']),status=409)
+        resumed=await self.action(owned,'handback',key='resume',goal='核对化妆品类',note='按12月列复核')
+        retried=await self.action(failed,'retry',key='retry',goal='核对日用品类')
+        current=[]
+        for row,c,text in zip([resumed,retried],[self.runtime,second],['化妆品类 345','日用品类 738']):
+            row=await self.action(row,'dispatch')
+            c.blob=text.encode();c.state='succeeded'
+            current.append(await self.action(row,'refresh'))
+        self.assertEqual(len({x['run_id'] for x in [first,other,*current]}),4)
+        group=await self.action(parent,'collect')
+        self.assertEqual(group['state'],'awaiting_group_review')
+        self.assertIsNone(group['decision'])
+        self.assertEqual([(x['round_number'],x['run_id']) for x in group['evidence']['children']],
+                         [(2,x['run_id']) for x in current])
+        ops=await self.req('GET','/work-operations?q=销售复核')
+        self.assertEqual(ops['summary']['takeover']['taken_over'],1)
+        self.assertEqual(ops['summary']['pending_groups'],1)
+        self.assertEqual({x['id']:[r['run_id'] for r in x['runs']] for x in ops['items']},
+                         {old['id']:[old['run_id'],new['run_id']] for old,new in zip([first,other],current)})
+
+    async def test_group_collects_separate_runs_and_rechecks_before_manual_review(self):
+        rows,second,data=await self.retail_group()
         await self.req('POST','/work-groups',data,who='scoped',status=403)
         await self.req('POST','/work-groups',dict(data,department_id=self.other),status=409)
         parent=(await self.req('POST','/work-groups',data))['work_item']
