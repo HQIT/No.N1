@@ -520,8 +520,16 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_f
                         raise PermissionError
                     participant = participants(o, operators)
                     actor_id, _, _ = participant(str(who))
+                    permit = None
+                    if writing and not a.can_manage(dept):
+                        if not hasattr(semantic, 'business_permit'):
+                            raise PermissionError
+                        permit = semantic.business_permit(work_id, a, value)
+                        if not permit:
+                            raise PermissionError
+                        permit = dict(permit, actor=actor_id)
                     scope = await resolve(r, o, a, work_id, client, dept, require_write=writing,
-                                          activating=value['kind']=='activateRelease')
+                                          activating=value['kind']=='activateRelease', permit=permit)
                     scope['participant'] = participant
                     return await semantic.execute(actor_id, a, scope, value, client)
                 except ApiError as exc:

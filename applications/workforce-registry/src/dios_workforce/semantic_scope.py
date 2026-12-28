@@ -58,8 +58,14 @@ def evidence(r, work_id, work, members):
     return next((key for key, ids in calls.items() if ids == expected.keys()), None)
 
 
-async def resolve(r, organization, access, work_id, client, department, *, require_write, activating):
-    if not access.allows(department) or (require_write and not access.can_manage(department)):
+async def resolve(r, organization, access, work_id, client, department, *, require_write, activating, permit=None):
+    if permit:
+        check(require_write and permit["work"] == work_id and permit["department"] == department
+              and permit["actor"] and permit["revision"] and permit["operation"] and permit["request"]
+              and permit["action"] in {"decide", "supervise", "share", "approve", "publish", "revoke"},
+              "INVALID_SEMANTIC_PERMIT")
+        activating = True
+    if not access.allows(department) or (require_write and not permit and not access.can_manage(department)):
         raise AccessDenied("DEPARTMENT_ACCESS_DENIED")
     board = Board(r, organization, access)
     work = board.get(work_id)
@@ -107,6 +113,7 @@ async def resolve(r, organization, access, work_id, client, department, *, requi
     check(not activating or invocation, "WORK_EVIDENCE_REQUIRED")
     return {
         "invocation": invocation,
+        "permit": permit,
         "work": work_id,
         "run": work["run_id"],
         "identity": identity,
