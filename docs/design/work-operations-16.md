@@ -1,10 +1,12 @@
-# 工作运营视图（#16 首个增量）
+# 工作运营视图（#16）
 
 `GET /api/v1/work-operations` 为主管提供只读工作运营汇总。数据来自 No.N+1 已保存的工作、轮次、事件和接管记录，请求不访问 DiOS，不改变数据库结构。
 
 权限与 `GET /work-items` 相同：沿用 `admin/reader` 角色及部门读取范围，汇总和明细只包含调用者可见的工作。筛选参数同为 `q/status/employee/department_id`，`offset/limit` 仅作用于明细，汇总覆盖全部筛选结果。按 `status` 筛选会同时改变各比率的分母。
 
-查询与 CSV 导出均支持可选参数 `attention=true`，用于主管复核。结果仅含有 Run 记录，且状态为 `execution_failed/takeover_pending/awaiting_human/dispatching/unknown` 或 `takeover_pending` 标记为真的工作。该条件与其他筛选叠加，先于汇总、分页和导出生效，此时 `untraced_work` 为 0；首次派发尚无 `run_id` 的工作不在其中。默认 `false`，结果与原接口一致。
+主管勾选“需关注”（`attention=true`）后，可定位执行失败、接管待确认、等待人工处理、派发待对账、状态未知、逾期未完成，以及汇总待复核或需返工的工作。筛选先于汇总、分页和导出，仅包含已有 Run 的记录。
+
+多岗位汇总单本身不承担执行，不计入有或无 Run 的工作数。`q` 同时匹配子项和可见汇总单的标题或编号。状态、岗位、部门和员工均按子项筛选。点击汇总标题可查看各岗位的回答和出处。人工决定由客户应用提交。
 
 查询与 CSV 导出支持可选参数 `job_id`，筛选有该岗位参与执行的工作。岗位取自每轮 Run 绑定的员工配置版本，换岗、停用或新建草稿不改变历史归属。任一轮匹配即可，汇总中每项工作只计一次，明细保留所有轮次。不同岗位的结果可能重叠。无 Run 或所有轮次岗位未知的工作不匹配具体岗位。
 
@@ -20,6 +22,11 @@
 
 | 字段 | 口径 |
 | --- | --- |
+| `pending_groups` | 命中子项对应的可见待复核汇总单数，按汇总单去重 |
+| `overdue` | 已超过业务截止时间且仍未完成的执行项数 |
+| `items[].group` | 可见汇总单的编号、标题与状态，无关联或无权读取时为 `null` |
+| `items[].due_at/deadline_status` | 按带时区的截止时间与查询时间或完成事件对比，区分未到期、逾期、按期完成、逾期完成和未知（`pending/overdue/on_time/late/unknown`）。业务逾期不直接归因于外部服务 |
+| `cost_coverage.reported/runs` | 有会话金额报告的轮次数与全部执行轮次数。缺少金额的轮次不计入分子，金额为零的有效报告计入 |
 | `completion.rate` | 当前状态为 `completed` 的工作数 / `traced_work` |
 | `elapsed.average_seconds` | 已完成工作从首次派发回执到业务完成的平均秒数，包含返工、等待和人工处理时间 |
 | `elapsed.measured/unknown` | 已完成工作中，起止事件齐全 / 缺失或时间倒置的数量 |

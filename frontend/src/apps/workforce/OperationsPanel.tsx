@@ -7,8 +7,10 @@ import {duration,operationsPath,percent,states} from './workModel';
 import './work-panel.css';
 
 type Api=<T>(path:string,body?:unknown,method?:string)=>Promise<T>;
-type Item={id:string;title:string;status:string;employee:string|null;department_id:string|null;runs:{round_number:number;run_id:string;employee_revision?:number|null;job_id?:string|null;timing?:{queue_seconds:number|null;model_wait_seconds:number|null};reported_cost?:{amount:string;unit:string;attempt_id:string;sequence:number;recorded_at:number}|null}[];elapsed_seconds:number|null;taken_over:boolean;takeover_pending:boolean;revision_requests?:number|null};
-type Operations={summary:{traced_work:number;untraced_work:number;completion:{completed:number;rate:number|null};elapsed:{measured:number;unknown:number;average_seconds:number|null};takeover:{taken_over:number;pending:number;rate:number|null};rework?:{works?:number|null}|null};items:Item[];total:number;offset:number;limit:number};
+type Item={group?:{id:string;title:string;state:string}|null;due_at?:string|null;deadline_status?:string;
+  id:string;title:string;status:string;employee:string|null;department_id:string|null;runs:{round_number:number;run_id:string;employee_revision?:number|null;job_id?:string|null;timing?:{queue_seconds:number|null;model_wait_seconds:number|null};reported_cost?:{amount:string;unit:string;attempt_id:string;sequence:number;recorded_at:number}|null}[];elapsed_seconds:number|null;taken_over:boolean;takeover_pending:boolean;revision_requests?:number|null};
+type Operations={summary:{pending_groups?:number;overdue?:number;cost_coverage?:{reported:number;runs:number};
+  traced_work:number;untraced_work:number;completion:{completed:number;rate:number|null};elapsed:{measured:number;unknown:number;average_seconds:number|null};takeover:{taken_over:number;pending:number;rate:number|null};rework?:{works?:number|null}|null};items:Item[];total:number;offset:number;limit:number};
 
 export default function OperationsPanel({api,en,employees,jobs,departments,refreshSignal,onTrace}:{api:Api;en:boolean;employees:Employee[];jobs:Job[];departments:{id:string;name:string}[];refreshSignal:unknown;onTrace:(id:string)=>void}){
   const t=(cn:string,english:string)=>en?english:cn;
@@ -51,17 +53,28 @@ export default function OperationsPanel({api,en,employees,jobs,departments,refre
     {!shown&&<p role="status" className="wb-muted">{t('正在加载…','Loading…')}</p>}
     {data&&summary&&<>
       <div className="non1-grid non1-metrics operations-metrics">
-        <article className="wb-card"><span>{t('完成率','Completion rate')}</span><strong>{percent(summary.completion.rate)}</strong><small className="wb-muted">{summary.completion.completed} / {summary.traced_work}</small></article>
+        <article className="wb-card"><span>{t('执行完成率','Execution completion')}</span><strong>{percent(summary.completion.rate)}</strong><small className="wb-muted">{summary.completion.completed} / {summary.traced_work}</small></article>
         <article className="wb-card"><span>{t('平均用时','Average elapsed')}</span><strong>{duration(summary.elapsed.average_seconds,en)}</strong><small className="wb-muted">{t('已计量','Measured')} {summary.elapsed.measured} · {t('未知','Unknown')} {summary.elapsed.unknown}</small></article>
         <article className="wb-card"><span>{t('人工接管率','Takeover rate')}</span><strong>{percent(summary.takeover.rate)}</strong><small className="wb-muted">{summary.takeover.taken_over} / {summary.traced_work} · {t('待确认','Pending')} {summary.takeover.pending}</small></article>
-        <article className="wb-card"><span>{t('费用','Cost')}</span><strong>{t('未知','Unknown')}</strong><small className="wb-muted">{t('会话快照不汇总','Session snapshots are not totaled')}</small></article>
+        <article className="wb-card"><span>{t('已对账费用','Reconciled cost')}</span><strong>{t('未知','Unknown')}</strong><small className="wb-muted">{summary.cost_coverage&&<>{t('有费用报告的轮次','Rounds with cost reports')} {summary.cost_coverage.reported} / {summary.cost_coverage.runs}</>}</small></article>
       </div>
-      <p className="wb-muted">{t('有执行记录的工作','Work with runs')} {summary.traced_work} · {t('无执行记录，未计入比率','Without runs, excluded from rates')} {summary.untraced_work} · {t('有人工返工要求的工作','Work with revision requests')} {summary.rework?.works??t('未知','Unknown')}</p>
+      <p className="wb-muted">
+        {summary.pending_groups!=null&&<>{t('待汇总复核','Groups awaiting review')} {summary.pending_groups} · </>}
+        {summary.overdue!=null&&<>{t('已逾期','Overdue')} {summary.overdue} · </>}
+        {t('有返工要求','Revision requested')} {summary.rework?.works??t('未知','Unknown')}
+        {summary.untraced_work>0&&<> · {t('无执行记录，未计入比率','Without runs, excluded from rates')} {summary.untraced_work}</>}
+      </p>
       {!data.items.length?<EmptyState title={t('暂无运营记录','No operations records')} description={t('当前筛选下没有已执行的工作。','No executed work matches the current filters.')}/>:<div className="org-detail"><div className="org-table-wrap"><table>
         <thead><tr><th>{t('工作','Work')}</th><th>{t('状态','Status')}</th><th>{t('员工 / 部门','Employee / department')}</th><th>{t('用时','Elapsed')}</th><th>{t('人工接管','Takeover')}</th><th>{t('会话报告费用（未对账）','Reported session cost (unreconciled)')}</th><th>{t('执行追溯','Run trace')}</th></tr></thead>
         <tbody>{data.items.map(x=><tr key={x.id}>
-          <td><button className="work-title" onClick={()=>onTrace(x.id)}>{x.title}</button></td>
-          <td>{states[x.status]?.[en?1:0]||x.status}<br/><small className="wb-muted">{t('返工要求','Revision requests')} {x.revision_requests??t('未知','Unknown')}</small></td>
+          <td><button className="work-title" onClick={()=>onTrace(x.id)}>{x.title}</button>
+            {x.group&&<div><button className="work-title" onClick={()=>onTrace(x.group!.id)}>
+              {x.group.state==='awaiting_group_review'?t('待汇总复核','Awaiting review'):x.group.state==='group_needs_revision'?t('汇总需返工','Revision requested'):t('查看汇总','Team result')} · {x.group.title}
+            </button></div>}
+          </td>
+          <td>{states[x.status]?.[en?1:0]||x.status}
+            {x.due_at&&<div><small>{x.deadline_status==='overdue'?t('已逾期','Overdue'):x.deadline_status==='late'?t('逾期完成','Completed late'):t('截止','Due')} · {new Date(x.due_at).toLocaleString()}</small></div>}
+            <div><small className="wb-muted">{t('返工要求','Revision requests')} {x.revision_requests??t('未知','Unknown')}</small></div></td>
           <td>{employees.find(e=>e.id===x.employee)?.definition.name||x.employee||'—'}<br/><small className="wb-muted">{departments.find(d=>d.id===x.department_id)?.name||x.department_id||'—'}</small></td>
           <td>{x.status==='completed'?duration(x.elapsed_seconds,en):'—'}
             {x.runs.map(r=>r.timing&&<div key={r.round_number}><small className="wb-muted">

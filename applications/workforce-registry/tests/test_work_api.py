@@ -237,6 +237,12 @@ class WorkApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(group['decision'])
         self.assertEqual([x['id'] for x in group['evidence']['children']],data['children'])
         self.assertEqual(len(set(x['run_id'] for x in group['evidence']['children'])),2)
+        query='/work-operations?q=销售复核&attention=true&limit=1'
+        ops=await self.req('GET',query)
+        self.assertEqual((ops['total'],len(ops['items']),ops['summary']['pending_groups']),(2,1,1))
+        self.assertEqual(ops['items'][0]['group'],dict(id=parent['id'],title=data['title'],state=group['state']))
+        self.assertEqual((await self.req('GET','/work-operations'))['summary']['untraced_work'],0)
+        self.assertEqual((await self.req('GET',query,who='scoped'))['total'],0)
         vote=dict(expected_version=group['version'],decision='accept',note='核对通过')
         await self.req('POST',path+'/confirm',vote,who='reader',status=403)
         second.bad=True
@@ -244,4 +250,6 @@ class WorkApiTests(unittest.IsolatedAsyncioTestCase):
         second.bad=False
         result=await self.req('POST',path+'/confirm',vote)
         self.assertEqual(result['work_item']['decision']['actor'],'admin')
+        self.assertEqual((await self.req('GET',query))['total'],0)
+        self.assertEqual((await self.req('GET','/work-operations'))['summary']['pending_groups'],0)
         self.assertEqual(result['work_item']['status'],'completed')
