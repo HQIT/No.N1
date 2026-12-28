@@ -278,14 +278,21 @@ class WorkOperationsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((result['items'][0]['cost'],result['summary']['cost']),(None,dict(status='unknown',value=None)))
         self.assertEqual(self.runtime.reads,reads)
         for bad in (None,[],dict(items={}),usage(None),dict(usage(item(3,'1')),settlement='settled'),usage(item(3,1.5)),
-                    usage(item(3,'NaN')),usage(item(3,'9'*99)),usage(item(3,'1',attempt_id=[])),usage(item(True,'1')),
+                    usage(item(3,'bad')),usage(item(3,'NaN')),usage(item(3,'9'*99)),usage(item(3,'1',attempt_id=[])),usage(item(True,'1')),
                     usage(item(3,'1',recorded_at='bad')),usage(item(3,'1',values=dict(cost=dict(amount='1',unit='usd!')))),
                     usage(item(2,'0.25'),item(3,'-1'))):
             self.assertIsNone(reported_cost(dict(model_usage=bad)),bad)
-        self.usage=usage(item(3,'bad'));self.runtime.state='succeeded'
+        invalid=item(1,None,quality='invalid',values={},attempt_id='attempt-2',recorded_at=110)
+        previous=item(2,'0.25')
+        self.assertIsNone(reported_cost(dict(model_usage=usage(previous,invalid))))
+        self.assertEqual(reported_cost(dict(model_usage=usage(invalid,item(4,'0',recorded_at=111))))['amount'],'0')
+        self.usage=usage(invalid,previous);self.runtime.state='succeeded'
         row=await self.action(row,'refresh');self.assertEqual(row['status'],'completed')
         self.assertNotIn('reported_cost',row['evidence'])
-        self.assertIsNone((await self.req('GET','/work-operations'))['items'][0]['runs'][0]['reported_cost'])
+        result=await self.req('GET','/work-operations')
+        self.assertIsNone(result['items'][0]['runs'][0]['reported_cost'])
+        self.assertEqual(result['summary']['cost_coverage'],dict(reported=0,runs=1))
+        self.assertIsNone(json.loads((await self.export())[0]['runs'])[0]['reported_cost'])
 
     async def test_export_neutralizes_formulas_and_quotes_text(self):
         titles=['=HYPERLINK("http://x","a")','普通,"引号"\n=1+1']

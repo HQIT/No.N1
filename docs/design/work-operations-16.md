@@ -38,7 +38,7 @@
 | `items[].runs[].reported_cost` | 该 Run 最近一次观测中最新的会话累计费用快照，由 Agent 报告、尚未对账；含 `amount/unit/attempt_id/sequence/recorded_at`，缺失或格式无效时为 `null` |
 | `cost` | 固定为 `status=unknown, value=null`；会话快照不跨 Run 相加 |
 
-费用快照在刷新工作状态时取自同一次 Run 响应的 `model_usage`，随 `observed` 事件保存，与成果证据分开。仅费用变化时追加事件，工作版本不变。最新快照按 `recorded_at`、`sequence` 确定；其费用无效时显示未知，不回退到旧快照。
+费用快照在刷新工作状态时取自同一次 Run 响应的 `model_usage`，随 `observed` 事件保存，与成果证据分开。仅费用变化时追加事件，工作版本不变。最新快照按 `recorded_at`、`sequence` 确定；最新会话报告标记为无效或缺少有效金额时，该轮费用为未知，不沿用前一次尝试的金额，也不计入有费用报告的轮次。
 
 比率取值 0 至 1，分母为零时返回 `null`。完成时间取 No.N+1 记录完成的时刻；执行状态由显式刷新更新，刷新延迟会计入用时。
 
