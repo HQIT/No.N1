@@ -14,3 +14,11 @@ export function duration(seconds:number|null,en:boolean){
  const [value,unit]=seconds<60?[seconds,en?'s':'秒']:seconds<3600?[seconds/60,en?'min':'分钟']:[seconds/3600,en?'h':'小时'];
  return `${Math.round(value*10)/10} ${unit}`;
 }
+
+export type Settlement={amount:string|null;unit:string;basis:string|null;attempt_id:string};
+export function settlementLabel(v:Settlement,en:boolean){
+ if(v.amount===null)return en?'Pending reconciliation':'待对账';
+ const label=v.basis==='provider_statement'?['供应商账单','Provider statement']:
+  v.basis==='operator_reconciliation'?['人工对账','Operator reconciliation']:['已结算，来源未知','Settled, source unknown'];
+ return label[en?1:0]+' · '+v.amount+' '+v.unit;
+}

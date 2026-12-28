@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {duration,operationsPath,percent} from '../src/apps/workforce/workModel.ts';
+import {duration,operationsPath,percent,settlementLabel} from '../src/apps/workforce/workModel.ts';
 
 test('listing and export share filters; only the listing is paginated',()=>{
  const filters={q:'月报 & x',status:'completed',employee:'',department_id:'d1',job_id:'j1',url:'https://evil.invalid'};
@@ -30,4 +30,12 @@ test('missing facts stay distinct from zero',()=>{
  assert.equal(duration(0,true),'0 s');
  assert.equal(duration(90,false),'1.5 分钟');
  assert.equal(duration(7200,true),'2 h');
+});
+
+test('settlement sources preserve zero, pending and exact monetary precision',()=>{
+ const v={unit:'USD',basis:'provider_statement',amount:'0'};
+ assert.equal(settlementLabel(v,false),'供应商账单 · 0 USD');
+ assert.equal(settlementLabel({...v,amount:null},false),'待对账');
+ assert.equal(settlementLabel({...v,basis:null},false),'已结算，来源未知 · 0 USD');
+ assert.equal(settlementLabel({...v,basis:'operator_reconciliation',amount:'0.000001'},true),'Operator reconciliation · 0.000001 USD');
 });

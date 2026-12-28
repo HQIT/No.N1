@@ -60,6 +60,32 @@ def reported_cost(run):
     return dict(latest,amount=amount,unit=unit)
 
 
+def settlement_rows(run):
+    """Keep monetary ledger lines separate across accounts. Never retain proof objects."""
+    budget=run.get('consumption_budget')
+    if not isinstance(budget,dict) or budget.get('at_limit') is not False:return None
+    items=budget.get('items')
+    if not isinstance(items,list) or len(items)>100:return None
+    rows=[]
+    for item in items:
+        if not isinstance(item,dict):return None
+        unit=item.get('unit')
+        if unit=='tokens':continue
+        if not isinstance(unit,str) or not re.fullmatch(r'micro:[A-Z]{3}',unit):return None
+        attempt=item.get('attempt_id')
+        if not isinstance(attempt,str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9:._/-]{0,159}',attempt):return None
+        actual=item.get('actual');basis=item.get('settlement_basis')
+        if item.get('state')=='reserved_unreconciled' and actual is None:
+            rows.append(dict(attempt_id=attempt,unit=unit[6:],amount=None,basis=None))
+            continue
+        if item.get('state')!='settled' or type(actual) is not int or not 0<=actual<=10**15:return None
+        whole,fraction=divmod(actual,10**6)
+        amount=f'{whole}.{fraction:06d}'.rstrip('0').rstrip('.')
+        if basis not in ('provider_statement','operator_reconciliation'):basis=None
+        rows.append(dict(attempt_id=attempt,unit=unit[6:],amount=amount,basis=basis))
+    return rows or None
+
+
 class WorkItems:
     """One trusted CLI operation at a time under the Registry process lock."""
     def __init__(self, registry):
@@ -263,18 +289,23 @@ class WorkItems:
         # Timeout or denied access leaves the business state unchanged.
         run,evidence=await self.evidence(row,client)
         state='awaiting_confirmation' if evidence else ('execution_failed' if run['state'] in ('failed','cancelled','canceled') else 'running')
-        cost=reported_cost(run);timing=run_timing(run)
+        return self.record_observation(row,run,state,evidence)
+
+    def record_observation(self,row,run,state,evidence):
+        work_id=row['id']
+        cost=reported_cost(run);timing=run_timing(run);settlements=settlement_rows(run)
         last=self.db.execute("SELECT details FROM work_events WHERE work_id=? AND kind='observed' ORDER BY sequence DESC LIMIT 1",(work_id,)).fetchone()
         last=json.loads(last[0]) if last else {}
         changed=state!=row['state'] or evidence!=row['evidence']
         if last.get('run_id')!=run['id']:last={}
-        if changed or cost!=last.get('reported_cost') or timing!=last.get('timing'):
+        if changed or cost!=last.get('reported_cost') or timing!=last.get('timing') or settlements!=last.get('settlements'):
             with self.db:
                 # A new metric snapshot alone is recorded without changing the business version.
                 if changed:
                     self.db.execute('UPDATE work_items SET state=?,evidence=?,version=version+1 WHERE id=?',
                         (state,encoded(evidence) if evidence else None,work_id))
                 self.event(work_id,'observed',dict(run_id=run['id'],run_state=run['state'],evidence=evidence,
+                    **({'settlements':settlements} if settlements else {}),
                     **({'timing':timing} if timing else {}),**({'reported_cost':cost} if cost else {})))
         return self.get(work_id)
 

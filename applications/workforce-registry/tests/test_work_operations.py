@@ -5,7 +5,7 @@ import json
 import unittest
 from dios_workforce.registry import Registry
 from dios_workforce.work_operations import cell, deadline_status
-from dios_workforce.workitems import reported_cost, run_timing
+from dios_workforce.workitems import reported_cost, run_timing, settlement_rows
 import test_intervention_api as hil
 import test_work_api as work
 
@@ -259,6 +259,38 @@ class WorkOperationsTests(unittest.IsolatedAsyncioTestCase):
         diag['attempts_has_more']=True
         await self.action(refreshed,'refresh')
         self.assertNotIn('timing',(await self.req('GET','/work-operations'))['items'][0]['runs'][0])
+
+    async def test_late_settlements_preserve_accepted_result_and_hide_proof(self):
+        row=await self.finish('ledger')
+        url='/work-items/'+row['id'];original=self.runtime.get
+        before=await self.req('GET',url)
+        line=dict(attempt_id='attempt-1',state='settled',account_id='private-account',
+                  actual=0,unit='micro:USD',settlement_basis='provider_statement',evidence={'digest':'private-proof'})
+        budget=dict(at_limit=False,items=[line,dict(line,actual=1000001,settlement_basis='operator_reconciliation'),
+            dict(line,unit='tokens'),dict(line,state='reserved_unreconciled',reserved=300,actual=None)])
+        async def get(id):return dict(await original(id),state='succeeded',consumption_budget=budget)
+        self.runtime.get=get
+        for who in ('reader','scoped'):
+            await self.req('POST',url+'/refresh',dict(expected_version=row['version']),who=who,status=403)
+        await self.req('POST',url+'/refresh',dict(expected_version=row['version']-1),status=409)
+        for _ in range(2):
+            refreshed=await self.action(row,'refresh')
+            for key in ('version','state','decision','evidence'):self.assertEqual(refreshed[key],row[key])
+        after=await self.req('GET',url)
+        self.assertEqual(len(after['events']),len(before['events'])+1)
+        self.assertNotIn('private-',str(after))
+        ops=await self.req('GET','/work-operations')
+        self.assertEqual(ops['summary']['reconciled_runs'],1)
+        self.assertIsNone(ops['summary']['cost']['value'])
+        runs=ops['items'][0]['runs']
+        self.assertEqual([(v['amount'],v['basis']) for v in runs[0]['settlements']],
+                         [('0','provider_statement'),('1.000001','operator_reconciliation'),(None,None)])
+        self.assertEqual(json.loads((await self.export())[0]['runs']),runs)
+        self.assertEqual((await self.req('GET','/work-operations',who='scoped'))['summary']['reconciled_runs'],0)
+        budget['at_limit']=True
+        self.assertIsNone(settlement_rows(dict(consumption_budget=budget)))
+        for bad in (True,-1,1.1,'0',None):
+            self.assertIsNone(settlement_rows(dict(consumption_budget=dict(at_limit=False,items=[dict(line,actual=bad)]))))
 
     async def test_reported_cost_keeps_latest_snapshot_without_totals(self):
         def usage(*items):return dict(evidence_level='agent_reported',settlement='unreconciled',items=list(items))

@@ -12,7 +12,7 @@
 
 ## 运营页面
 
-`/governance` 展示汇总指标与分页明细，支持按标题或编号、状态、员工、参与岗位、部门筛选。明细列出各轮岗位、员工配置版本与 `run_id`，并可打开对应的工作详情。费用列逐个 Run 显示会话报告费用（未对账），总费用显示为未知。
+`/governance` 展示汇总指标与分页明细，支持按标题或编号、状态、员工、参与岗位、部门筛选。明细列出各轮岗位、员工配置版本与 `run_id`，并可打开对应的工作详情。费用列按轮次区分供应商账单、人工对账、待对账、会话自报和未知。汇总卡展示有结算记录的轮次。
 
 “导出 CSV”以当前筛选请求 `GET /api/v1/work-operations/export`，沿用页面登录凭据，不带分页参数。响应类型须为 `text/csv`。
 
@@ -36,7 +36,15 @@
 | `rework.works` | `revision_requests` 大于 0 的 `traced_work` 数量 |
 | `items[].runs[].employee_revision`、`items[].runs[].job_id` | 派发时绑定的员工配置版本及其中的岗位 ID，缺失时为 `null`。页面按 ID 显示岗位目录当前名称 |
 | `items[].runs[].reported_cost` | 该 Run 最近一次观测中最新的会话累计费用快照，由 Agent 报告、尚未对账；含 `amount/unit/attempt_id/sequence/recorded_at`，缺失或格式无效时为 `null` |
+| `items[].runs[].settlements` | 可选金额记录，按执行尝试保留 `attempt_id`、币种 `unit`、十进制字符串 `amount` 和来源 `basis`。待对账时金额和来源为空 |
+| `reconciled_runs` | 至少有一笔已结算金额的执行轮次，包含明确结算的零金额。同轮命中多个账户只计一轮 |
 | `cost` | 固定为 `status=unknown, value=null`；会话快照不跨 Run 相加 |
+
+### 结算与会话自报
+
+取自 DiOS 公开 Run 详情的 `consumption_budget.items`。金额单位 `micro:XXX` 按百万分之一换算。管理员依据供应商账单登记为 `provider_statement`，人工对账为 `operator_reconciliation`。旧接口缺少 `settlement_basis` 时保留已结算金额，来源显示未知。应用不保留账户名称、结算凭证引用或摘要。多账户可能重复覆盖同一次执行，不汇总金额。预算预留、Token 和会话自报均不计入已结算金额。截断或格式无效的账本不计入结算覆盖。
+
+已完成的单项工作可用“更新费用记录”调用原 `POST /work-items/{id}/refresh`，沿用管理权限、部门范围、员工身份和版本检查。仅更新当前轮的计量快照，保留既有成果和复核决定。历史轮次沿用各自最后一次观测。
 
 费用快照在刷新工作状态时取自同一次 Run 响应的 `model_usage`，随 `observed` 事件保存，与成果证据分开。仅费用变化时追加事件，工作版本不变。最新快照按 `recorded_at`、`sequence` 确定；最新会话报告标记为无效或缺少有效金额时，该轮费用为未知，不沿用前一次尝试的金额，也不计入有费用报告的轮次。
 
@@ -49,8 +57,8 @@
 `GET /api/v1/work-operations/export` 使用相同的认证、部门范围和 `q/status/employee/department_id/job_id/attention` 筛选，一次返回全部匹配明细，不分页。每行对应 `items` 中的一项工作，口径与汇总一致。没有 Run 记录的工作不导出。
 
 - 文件为带 BOM 的 UTF-8 CSV，列名与 `items` 字段相同，响应为 `Cache-Control: no-store`。
-- 空值写为 `unknown`，包括未完成工作的用时和全部费用；布尔值写为 `true/false`。
-- `runs` 列为 JSON 数组，保留各轮 `round_number`、`run_id`、`employee_revision`、`job_id` 与 `reported_cost`。
+- 空值写为 `unknown`，包括未完成工作的用时和未汇总的总费用；布尔值写为 `true/false`。
+- `runs` 列为 JSON 数组，保留各轮 `round_number`、`run_id`、`employee_revision`、`job_id`、`reported_cost` 与可选的 `settlements`。
 - 文本以 `=`、`+`、`-`、`@`（含全角形式及前置空白）或制表符、换行符开头时，前面加单引号，防止电子表格执行公式。
 
 ## 每轮耗时
@@ -61,5 +69,5 @@
 
 ## 后续工作
 
-- DiOS 提供已对账费用后接入总费用指标。
+- 取得可去重的实际计费记录及计价依据后，再区分实测与估算。
 - 时间范围筛选与趋势；数据量增大后评估索引和聚合查询。
