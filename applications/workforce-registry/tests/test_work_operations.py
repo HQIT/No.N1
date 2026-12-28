@@ -4,7 +4,7 @@ import io
 import json
 import unittest
 from dios_workforce.registry import Registry
-from dios_workforce.work_operations import cell
+from dios_workforce.work_operations import cell, deadline_status
 from dios_workforce.workitems import reported_cost, run_timing
 import test_intervention_api as hil
 import test_work_api as work
@@ -177,6 +177,22 @@ class WorkOperationsTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([x['id'] for x in await self.export(query)],[x['id'] for x in expected],query)
         self.assertEqual(self.runtime.reads,reads)
 
+    async def test_deadline_attention_and_export(self):
+        from datetime import datetime,timezone,timedelta
+        due=(datetime.now(timezone.utc)-timedelta(days=1)).isoformat()
+        open_row=await self.start('pending-deadline')
+        done=await self.finish('missed-deadline')
+        for row in (open_row,done):
+            self.sql('UPDATE non1_work_metadata SET due_at=? WHERE work_id=?',(due,row['id']))
+        ops=await self.req('GET','/work-operations?attention=true')
+        self.assertEqual((ops['total'],ops['summary']['overdue']),(1,1))
+        self.assertEqual(ops['items'][0]['id'],open_row['id'])
+        self.assertEqual({x['id']:x['deadline_status'] for x in await self.export()},
+                         {open_row['id']:'overdue',done['id']:'late'})
+        self.assertEqual(deadline_status('1970-01-01T08:00:00+08:00',True,0,1),'on_time')
+        self.assertEqual(deadline_status(due,True,None,0),'unknown')
+        self.assertEqual(deadline_status('2025-01-17',False,None,0),'unknown')
+
     async def test_attention_filters_before_summary_pages_and_export(self):
         expected=set()
         for state in ('execution_failed','takeover_pending','human_owned','dispatching','future_state'):
@@ -256,6 +272,7 @@ class WorkOperationsTests(unittest.IsolatedAsyncioTestCase):
         row=await self.action(row,'refresh');self.assertEqual(row['version'],version)
         expected=dict(amount='0.25',unit='USD',attempt_id='attempt-1',sequence=2,recorded_at=102)
         reads=self.runtime.reads;result=await self.req('GET','/work-operations')
+        self.assertEqual(result['summary']['cost_coverage'],dict(reported=1,runs=1))
         self.assertEqual(result['items'][0]['runs'][0]['reported_cost'],expected)
         self.assertEqual(json.loads((await self.export())[0]['runs'])[0]['reported_cost'],expected)
         self.assertEqual((result['items'][0]['cost'],result['summary']['cost']),(None,dict(status='unknown',value=None)))
