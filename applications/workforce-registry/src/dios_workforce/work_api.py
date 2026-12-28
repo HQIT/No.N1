@@ -10,8 +10,11 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from .access import AccessDenied
 from .registry import check, digest, encoded, RegistryError
 from .workitems import WorkItems
+from .groups import WorkGroups
 
-STATUS = {'created':'draft', 'bound':'assigned', 'dispatching':'dispatching',
+STATUS = {'coordinating':'in_progress','awaiting_group_review':'awaiting_review',
+          'group_confirmed':'completed','group_needs_revision':'changes_requested',
+          'created':'draft', 'bound':'assigned', 'dispatching':'dispatching',
           'running':'in_progress', 'awaiting_confirmation':'awaiting_review',
           'needs_revision':'changes_requested', 'confirmed':'completed',
           'execution_failed':'execution_failed', 'takeover_pending':'takeover_pending', 'human_owned':'awaiting_human'}
@@ -36,6 +39,13 @@ class Create(Strict):
             date=datetime.fromisoformat(value.replace('Z','+00:00'))
             if date.tzinfo is None:raise ValueError('Timezone required')
         return value
+
+class Group(Strict):
+    key: str = Field(min_length=1,max_length=120)
+    title: str = Field(min_length=1,max_length=500)
+    goal: str = Field(min_length=1,max_length=8000)
+    department_id: str = Field(min_length=1,max_length=200)
+    children: list[str] = Field(min_length=2,max_length=16)
 
 class Version(Strict):
     expected_version: int = Field(ge=1)
@@ -119,9 +129,13 @@ class Board:
         events=[dict(x,details=json.loads(x['details'])) for x in self.r.db.execute('SELECT * FROM work_events WHERE work_id=? ORDER BY sequence',(id,))]
         # Related work is exposed only when the caller can read that record too.
         links=[]
-        for x in self.r.db.execute('SELECT parent_id,child_id FROM work_children WHERE parent_id=? OR child_id=?',(id,id)):
+        for x in self.r.db.execute('SELECT parent_id,child_id FROM work_children WHERE parent_id=? OR child_id=? ORDER BY position',(id,id)):
             related=x['child_id'] if x['parent_id']==id else x['parent_id']
-            if self.visible(self.work.get(related)):links.append(dict(id=related,relation='child' if x['parent_id']==id else 'parent'))
+            item=self.work.get(related)
+            if self.visible(item):
+                links.append(dict(id=related,relation='child' if x['parent_id']==id else 'parent',
+                                  title=item['specification']['title'],employee=item['employee'],
+                                  round_number=item['round_number'],status=STATUS.get(item['state'],'unknown')))
         for x in self.r.db.execute('SELECT source_id,compensation_id FROM work_compensations WHERE source_id=? OR compensation_id=?',(id,id)):
             related=x['compensation_id'] if x['source_id']==id else x['source_id']
             if self.visible(self.work.get(related)):links.append(dict(id=related,relation='compensation' if x['source_id']==id else 'source'))
@@ -184,6 +198,34 @@ def install(router,state,actor,client):
     async def detail(id:str,who=Depends(actor)):
         async with state(who) as (r,o,access):return Board(r,o,access).detail(id)
 
+    @router.post('/work-groups')
+    async def group(value:Group,who=Depends(actor)):
+        async with state(who) as (r,o,access):
+            dep=value.department_id
+            access.require_department(dep);o.active('departments',dep)
+            b=Board(r,o,access);groups=WorkGroups(b.work)
+            parent='group-'+digest([who,value.key])[:32]
+            old=b.metadata(parent);request=encoded(value.model_dump())
+            if old:
+                b.get(parent,True);check(old['request']==request,'WORK_ITEM_IDEMPOTENCY_CONFLICT')
+                return b.detail(parent)
+            check(len(set(value.children))==len(value.children),'INVALID_CHILD_SET')
+            for child in value.children:
+                row=b.get(child,True)
+                check(b.metadata(child)['department_id']==dep and row['employee'] and
+                      o.eligible(row['employee'])['department_id']==dep,'WORK_DEPARTMENT_MISMATCH')
+                access.require_employee(o,row['employee'])
+            plan=groups.plan(value.children,1,None)
+            with r.db:
+                spec=encoded(dict(title=value.title,goal=value.goal))
+                r.db.execute("INSERT INTO work_items(id,specification,reviewer,state,version) VALUES (?,?,'null','group_draft',1)",(parent,spec))
+                r.db.execute('INSERT INTO work_groups VALUES (?,NULL)',(parent,))
+                r.db.execute('INSERT INTO non1_work_metadata(work_id,department_id,created_by,request,completion,created_at) VALUES (?,?,?,?,?,?)',
+                             (parent,dep,who,request,'manual',time.time()))
+                groups.attach(parent,plan)
+                o.audit(who,'work.group_created',parent,dict(children=value.children))
+            return b.detail(parent)
+
     @router.post('/work-items/{id}/assign')
     async def assign(id:str,value:Bind,who=Depends(actor)):
         async with state(who) as (r,o,access):
@@ -199,6 +241,32 @@ def install(router,state,actor,client):
         b.access.require_employee(o,row['employee'])
         # The SDK still enforces DiOS authorization. No app role grants an execution permission.
         return row,client(o.assignment(row['employee'])['account'])
+
+    def review_group(b,parent,who):
+        # The application authorizes the human. Each child keeps its own DiOS identity.
+        class Review(ApplicationWork):
+            async def reviewer(self,row,operator):
+                check(row['id']==parent and operator==who,'REVIEWER_IDENTITY_MISMATCH')
+                b.get(parent,True)
+                b.access.require_department(b.metadata(parent)['department_id'])
+                return who
+
+            async def evidence(self,child,operator):
+                row,c=execution(b,b.o,child['id'])
+                dep=b.metadata(parent)['department_id']
+                check(b.metadata(row['id'])['department_id']==dep and
+                      b.o.assignment(row['employee'])['department_id']==dep,'WORK_DEPARTMENT_MISMATCH')
+                await b.work.reviewer(row,c)
+                return await b.work.evidence(row,c)
+        return WorkGroups(Review(b.r))
+
+    @router.post('/work-items/{id}/collect')
+    async def collect(id:str,value:Version,who=Depends(actor)):
+        async with state(who) as (r,o,access):
+            b=Board(r,o,access);b.get(id,True)
+            await review_group(b,id,who).collect(id,who,expected_version=value.expected_version)
+            b.observation(id)
+            return b.detail(id)
 
     @router.post('/work-items/{id}/dispatch')
     async def dispatch(id:str,value:Version,who=Depends(actor)):
@@ -232,7 +300,11 @@ def install(router,state,actor,client):
     @router.post('/work-items/{id}/confirm')
     async def confirm(id:str,value:Decision,who=Depends(actor)):
         async with state(who) as (r,o,access):
-            b=Board(r,o,access);row,c=execution(b,o,id)
+            b=Board(r,o,access);b.get(id,True)
+            if r.db.execute('SELECT 1 FROM work_groups WHERE parent_id=?',(id,)).fetchone():
+                await review_group(b,id,who).confirm(id,who,value.decision,value.note,expected_version=value.expected_version)
+                return b.detail(id)
+            row,c=execution(b,o,id)
             check(b.metadata(id)['completion']=='manual','MANUAL_CONFIRMATION_NOT_REQUIRED')
             await b.complete(row,c,value.decision,value.note,who,value.expected_version)
             return b.detail(id)
