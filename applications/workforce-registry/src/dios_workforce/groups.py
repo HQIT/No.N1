@@ -59,14 +59,14 @@ class WorkGroups:
                 'role':self.registry.revision(child['employee'],child['employee_revision'])['role']})
         return {'children':children,'assignments':assignments,'expected_version':expected_version}
 
-    def attach(self, parent, definition):
+    def attach(self, parent, definition, *, actor=None):
         children=definition['children']
         for position,child_id in enumerate(children):
             self.db.execute('INSERT INTO work_children VALUES (?,?,?)',(parent,child_id,position))
             self.work.event(child_id,'assigned_to_parent',{'parent_id':parent})
         self.db.execute('UPDATE work_groups SET definition=? WHERE parent_id=?',(encoded(definition),parent))
         self.db.execute("UPDATE work_items SET state='coordinating',version=version+1 WHERE id=?",(parent,))
-        self.work.event(parent,'split',definition)
+        self.work.event(parent,'split',dict(definition,actor=actor) if actor is not None else definition)
 
     async def evidence(self, parent, reviewer):
         definition=self.definition(parent);check(definition is not None,'GROUP_NOT_SPLIT')
@@ -85,13 +85,15 @@ class WorkGroups:
         row=self.work.get(parent)
         check(row['version']==expected_version,'WORK_ITEM_VERSION_CONFLICT')
         check(row['state'] in ('coordinating','awaiting_group_review'),'GROUP_NOT_COLLECTABLE')
-        await self.work.reviewer(row,reviewer)
+        actor=await self.work.reviewer(row,reviewer)
         evidence=await self.evidence(parent,reviewer)
         if row['state']=='coordinating' or row['evidence']!=evidence:
             with self.db:
                 updated=self.db.execute("UPDATE work_items SET state='awaiting_group_review',evidence=?,version=version+1 WHERE id=? AND version=?",(encoded(evidence),parent,expected_version))
                 check(updated.rowcount==1,'WORK_ITEM_VERSION_CONFLICT')
-                self.work.event(parent,'group_collected',{'evidence_digest':digest(evidence),'children':[c['id'] for c in evidence['children']]})
+                record={'evidence_digest':digest(evidence),'children':[c['id'] for c in evidence['children']]}
+                if actor is not None:record['actor']=actor
+                self.work.event(parent,'group_collected',record)
         return self.work.get(parent)
 
     async def confirm(self, parent, reviewer, decision, note, *, expected_version):

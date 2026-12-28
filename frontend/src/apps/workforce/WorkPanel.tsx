@@ -7,7 +7,7 @@ import WorkKnowledge from './WorkKnowledge';
 import {WorkSpaces} from './SpacePanel';
 import PageActions from './PageActions';
 import type {Employee} from './EmployeePanel';
-import {states} from './workModel';
+import {states,workEventLabel} from './workModel';
 import './work-panel.css';
 
 type Api=<T>(path:string,body?:unknown,method?:string)=>Promise<T>;
@@ -42,7 +42,7 @@ export default function WorkPanel({api,en,admin,employees,departments,refreshSig
   const group=row&&isGroup(row);
   const parts=detail?.relations.filter(x=>x.relation==='child')||[];
   const parent=detail?.relations.find(x=>x.relation==='parent');
-  const groupLabel=(w:Work)=>w.state==='awaiting_group_review'?t('待汇总复核','Awaiting review'):label(w.status);
+  const groupLabel=(w:Work)=>w.state==='awaiting_group_review'?t('待客户应用复核','Awaiting review in client app'):label(w.status);
   const when=(v:number|null|undefined)=>v?new Date(v*1000).toLocaleString():t('尚未观测','Not observed');
   return <>
     <PageActions>{admin&&<button className="wb-primary" disabled={busy} onClick={()=>{setKey(crypto.randomUUID());setCreating(true);setDirty(false);setError('');}}>{t('新建工作','New work')}</button>}</PageActions>
@@ -82,7 +82,10 @@ export default function WorkPanel({api,en,admin,employees,departments,refreshSig
         {!group&&row.evidence&&<WorkAnswer api={api} en={en} workId={row.id} round={row.round_number}/>}
         <section className="work-goal"><h3>{t('工作要求','Goal')}</h3><p>{row.round_goal||row.specification.goal}</p></section>
         {group&&<>
-          {row.decision&&<p>{t('复核意见','Review')} · {row.decision.note}</p>}
+          {row.decision&&<section className="work-goal">
+            <h3>{workEventLabel('group_human_decision',row.decision,en)}</h3>
+            <p>{row.decision.note}</p>
+          </section>}
           {parts.map(x=><section key={x.id} className="work-part">
             <div className="work-byline"><strong>{employees.find(e=>e.id===x.employee)?.definition.name}</strong>
               <button className="work-title" onClick={()=>void open(x.id)}>{x.title} →</button>
@@ -112,7 +115,7 @@ export default function WorkPanel({api,en,admin,employees,departments,refreshSig
       <section className="work-history"><h3>{t('执行轮次','Rounds')}</h3>{detail.rounds.map(r=><article key={r.round_number}><h4>{t('第','Round ')}{r.round_number}{t('轮','')} · {label(r.status)}</h4>{r.round_number!==row.round_number&&<><p>{r.round_goal||r.specification.goal}</p>{r.evidence&&<PreviousAnswer api={api} en={en} workId={row.id} round={r.round_number}/>}</>}<code>{r.run_id?t('执行编号 ','Run ')+r.run_id:t('尚未执行','Not dispatched')}</code>{r.decision&&r.decision.mode!=='result'&&<p>{r.decision.note} · {r.decision.actor||t('历史确认','Historical decision')}</p>}{!!r.evidence?.artifacts.length&&<details><summary>{t('原始文件','Files')} ({r.evidence.artifacts.length})</summary>{r.evidence.artifacts.map((a,i)=><div className="work-artifact" key={a.id}><button disabled={busy} onClick={()=>void perform(async()=>{const blob=await api<Blob>(`/work-items/${row.id}/rounds/${r.round_number}/artifacts/${encodeURIComponent(a.id)}`);const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=a.id+'.bin';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);})}>{t('下载文件','Download file')} {i+1} · {a.size} B</button><small>{a.id} · SHA-256 {a.digest}</small></div>)}</details>}</article>)}</section>
       </>}
       {detail.relations.length>0&&<section><h3>{t('关联工作','Related work')}</h3>{detail.relations.map(x=><button key={x.relation+x.id} onClick={()=>void open(x.id)}>{x.title||x.id}</button>)}</section>}
-      <div className="work-events"><h3>{t('事件记录','Events')}</h3>{detail.events.length===0&&<p>{t('暂无事件记录。','No events recorded.')}</p>}{detail.events.map(e=><p key={e.sequence}><time>{when(e.created)}</time> · {e.kind}</p>)}</div></div>}</DetailTabs>
+      <div className="work-events"><h3>{t('事件记录','Events')}</h3>{detail.events.length===0&&<p>{t('暂无事件记录。','No events recorded.')}</p>}{detail.events.map(e=><p key={e.sequence}><time>{when(e.created)}</time> · {workEventLabel(e.kind,e.details,en)}</p>)}</div></div>}</DetailTabs>
     </Drawer>}
   </>;
 }
