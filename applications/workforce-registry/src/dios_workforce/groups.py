@@ -39,6 +39,11 @@ class WorkGroups:
             return self.work.history(parent)
         check(row['version']==expected_version,'WORK_ITEM_VERSION_CONFLICT')
         check(row['state']=='group_draft','GROUP_ALREADY_STARTED')
+        definition=self.plan(children,expected_version,row['reviewer'])
+        with self.db:self.attach(parent,definition)
+        return self.work.history(parent)
+
+    def plan(self, children, expected_version, reviewer):
         assignments=[];employees=set()
         for child_id in children:
             child=self.work.get(child_id)
@@ -48,19 +53,20 @@ class WorkGroups:
             actor=self.registry.get(child['employee'])
             check(actor['state']=='active' and actor['active']==child['employee_revision'],'EMPLOYEE_PUBLICATION_CHANGED')
             identity=json.loads(actor['identity'])
-            check((identity['issuer'],identity['subject'])!=(row['reviewer']['issuer'],row['reviewer']['subject']),'SELF_REVIEW_DENIED')
+            check(reviewer is None or (identity['issuer'],identity['subject'])!=(reviewer['issuer'],reviewer['subject']),'SELF_REVIEW_DENIED')
             check(child['employee'] not in employees,'DISTINCT_EMPLOYEES_REQUIRED');employees.add(child['employee'])
             assignments.append({'child_id':child_id,'employee':child['employee'],'initial_revision':child['employee_revision'],
                 'role':self.registry.revision(child['employee'],child['employee_revision'])['role']})
-        definition={'children':children,'assignments':assignments,'expected_version':expected_version}
-        with self.db:
-            for position,child_id in enumerate(children):
-                self.db.execute('INSERT INTO work_children VALUES (?,?,?)',(parent,child_id,position))
-                self.work.event(child_id,'assigned_to_parent',{'parent_id':parent})
-            self.db.execute('UPDATE work_groups SET definition=? WHERE parent_id=?',(encoded(definition),parent))
-            self.db.execute("UPDATE work_items SET state='coordinating',version=version+1 WHERE id=?",(parent,))
-            self.work.event(parent,'split',definition)
-        return self.work.history(parent)
+        return {'children':children,'assignments':assignments,'expected_version':expected_version}
+
+    def attach(self, parent, definition):
+        children=definition['children']
+        for position,child_id in enumerate(children):
+            self.db.execute('INSERT INTO work_children VALUES (?,?,?)',(parent,child_id,position))
+            self.work.event(child_id,'assigned_to_parent',{'parent_id':parent})
+        self.db.execute('UPDATE work_groups SET definition=? WHERE parent_id=?',(encoded(definition),parent))
+        self.db.execute("UPDATE work_items SET state='coordinating',version=version+1 WHERE id=?",(parent,))
+        self.work.event(parent,'split',definition)
 
     async def evidence(self, parent, reviewer):
         definition=self.definition(parent);check(definition is not None,'GROUP_NOT_SPLIT')
@@ -92,8 +98,9 @@ class WorkGroups:
         check(decision in ('accept','reject'),'INVALID_DECISION')
         check(isinstance(note,str) and 0<len(note.strip())<=4000,'REVIEW_NOTE_REQUIRED')
         self.definition(parent);row=self.work.get(parent)
-        await self.work.reviewer(row,reviewer)
+        actor=await self.work.reviewer(row,reviewer)
         value={'decision':decision,'note':note,'reviewer':row['reviewer']}
+        if actor is not None:value['actor']=actor
         if row['decision'] is not None:
             check(row['decision']==value and row['version'] in (expected_version,expected_version+1),'DECISION_CONFLICT')
             return row

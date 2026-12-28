@@ -27,3 +27,4 @@
 .work-history code,.work-history summary{font-size:13px}
 .work-history code,.work-events time{color:var(--wb-muted)}
 .work-events p{padding:6px 0;border-top:1px solid var(--wb-line)}
+.work-part{border-top:1px solid var(--wb-line);padding-top:16px;margin-top:16px}

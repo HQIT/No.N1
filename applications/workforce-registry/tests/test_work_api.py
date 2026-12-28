@@ -206,3 +206,42 @@ class WorkApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({x['relation'] for x in detail['relations']},{'child','compensation'})
         scoped=await self.req('GET',f"/work-items/{child['id']}",who='scoped')
         self.assertEqual(scoped['relations'],[])
+
+    async def test_group_collects_separate_runs_and_rechecks_before_manual_review(self):
+        second=Runtime()
+        second.owner=dict(second.owner,id='agent-b',subject='subject:b',actor='actor:b')
+        second.runs=self.runtime.runs
+        r=Registry(self.path/'state')
+        r.revise('analyst','assistant',1,{'role':'核算'},expected_version=0,identity=second.owner)
+        await r.publish('analyst',second,expected_version=1)
+        with r.db:r.db.execute('INSERT INTO non1_assignments VALUES (?,?,?,?)',('analyst',self.dep,'','second'))
+        r.close()
+        await self.http.aclose()
+        self.config['accounts']['second']={'name':'second'}
+        app=create_app(self.config,client_factory=lambda a:second if a.get('name')=='second' else self.runtime)
+        self.http=httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://test')
+        rows=[await self.action(await self.create(key=k),'assign',employee=k) for k in ('employee','analyst')]
+        data=dict(key='retail',title='销售复核',goal='核对两类销售额',department_id=self.dep,children=[r['id'] for r in rows])
+        await self.req('POST','/work-groups',data,who='scoped',status=403)
+        await self.req('POST','/work-groups',dict(data,department_id=self.other),status=409)
+        parent=(await self.req('POST','/work-groups',data))['work_item']
+        self.assertEqual((await self.req('POST','/work-groups',data))['work_item'],parent)
+        path='/work-items/'+parent['id']
+        await self.req('POST',path+'/collect',dict(expected_version=parent['version']),status=409)
+        # 国家统计局 2024 年 12 月限额以上单位零售额（亿元）
+        for row,c,text in zip(rows,[self.runtime,second],['化妆品类 345','日用品类 738']):
+            c.blob=text.encode();c.state='succeeded'
+            await self.action(await self.action(row,'dispatch'),'refresh')
+        group=await self.action(parent,'collect')
+        self.assertEqual(group['status'],'awaiting_review')
+        self.assertIsNone(group['decision'])
+        self.assertEqual([x['id'] for x in group['evidence']['children']],data['children'])
+        self.assertEqual(len(set(x['run_id'] for x in group['evidence']['children'])),2)
+        vote=dict(expected_version=group['version'],decision='accept',note='核对通过')
+        await self.req('POST',path+'/confirm',vote,who='reader',status=403)
+        second.bad=True
+        await self.req('POST',path+'/confirm',vote,status=409)
+        second.bad=False
+        result=await self.req('POST',path+'/confirm',vote)
+        self.assertEqual(result['work_item']['decision']['actor'],'admin')
+        self.assertEqual(result['work_item']['status'],'completed')
