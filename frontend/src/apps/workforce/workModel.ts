@@ -22,3 +22,19 @@ export function settlementLabel(v:Settlement,en:boolean){
   v.basis==='operator_reconciliation'?['人工对账','Operator reconciliation']:['已结算，来源未知','Settled, source unknown'];
  return label[en?1:0]+' · '+v.amount+' '+v.unit;
 }
+
+export function workEventLabel(kind:string,details:Record<string,unknown>,en:boolean){
+ const t=(cn:string,english:string)=>en?english:cn;
+ let label;
+ switch(kind){
+  case 'group_created':return t('创建汇总单','Team task created');
+  case 'assigned_to_parent':return t('纳入多岗位协作','Added to team task');
+  case 'split':label=t('分派岗位工作','Work assigned');break;
+  case 'group_collected':label=t('汇总成果','Results collected');break;
+  case 'group_human_decision':
+   label=details.decision==='accept'?t('复核通过','Approved'):details.decision==='reject'?t('复核退回','Returned for revision'):t('人工复核','Manual review');
+   break;
+  default:return kind;
+ }
+ return typeof details.actor==='string'&&details.actor?label+' · '+details.actor:label;
+}

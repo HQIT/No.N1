@@ -262,6 +262,8 @@ class WorkApiTests(unittest.IsolatedAsyncioTestCase):
                          {old['id']:[old['run_id'],new['run_id']] for old,new in zip([first,other],current)})
 
     async def test_group_collects_separate_runs_and_rechecks_before_manual_review(self):
+        token=self.path/'lead.token';token.write_text('lead'+'x'*40);token.chmod(0o600)
+        self.config['operators'].append(dict(id='lead',role='admin',department_ids=[self.dep],token_file=str(token)))
         rows,second,data=await self.retail_group()
         await self.req('POST','/work-groups',data,who='scoped',status=403)
         await self.req('POST','/work-groups',dict(data,department_id=self.other),status=409)
@@ -273,7 +275,7 @@ class WorkApiTests(unittest.IsolatedAsyncioTestCase):
         for row,c,text in zip(rows,[self.runtime,second],['化妆品类 345','日用品类 738']):
             c.blob=text.encode();c.state='succeeded'
             await self.action(await self.action(row,'dispatch'),'refresh')
-        group=await self.action(parent,'collect')
+        group=(await self.req('POST',path+'/collect',dict(expected_version=parent['version']),who='lead'))['work_item']
         self.assertEqual(group['status'],'awaiting_review')
         self.assertIsNone(group['decision'])
         self.assertEqual([x['id'] for x in group['evidence']['children']],data['children'])
@@ -291,6 +293,9 @@ class WorkApiTests(unittest.IsolatedAsyncioTestCase):
         second.bad=False
         result=await self.req('POST',path+'/confirm',vote)
         self.assertEqual(result['work_item']['decision']['actor'],'admin')
+        self.assertEqual([(e['kind'],e['details'].get('actor')) for e in result['events']],
+                         [('split','admin'),('group_collected','lead'),('group_human_decision','admin')])
+        self.assertEqual((await self.req('POST',path+'/confirm',vote))['events'],result['events'])
         self.assertEqual((await self.req('GET',query))['total'],0)
         self.assertEqual((await self.req('GET','/work-operations'))['summary']['pending_groups'],0)
         self.assertEqual(result['work_item']['status'],'completed')

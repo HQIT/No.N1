@@ -222,7 +222,7 @@ def install(router,state,actor,client):
                 r.db.execute('INSERT INTO work_groups VALUES (?,NULL)',(parent,))
                 r.db.execute('INSERT INTO non1_work_metadata(work_id,department_id,created_by,request,completion,created_at) VALUES (?,?,?,?,?,?)',
                              (parent,dep,who,request,'manual',time.time()))
-                groups.attach(parent,plan)
+                groups.attach(parent,plan,actor=who)
                 o.audit(who,'work.group_created',parent,dict(children=value.children))
             return b.detail(parent)
 
