@@ -157,6 +157,17 @@ class IndexTests(unittest.IsolatedAsyncioTestCase):
         self.submit.return_value = dict(self.job,operation_id='again',run_id='again')
         self.assertTrue((await self.req('POST',self.url,dict(self.start,previous_operation_id='first')))['searchable'])
 
+        from dios_workforce.knowledge_index import published_status
+        from dios_workforce.registry import Registry
+        registry = Registry(self.path / 'state')
+        self.addCleanup(registry.close)
+        latest = registry.db.execute('SELECT * FROM non1_index_jobs ORDER BY sequence DESC LIMIT 1').fetchone()
+        current = self.runtime.knowledge_index_target.return_value
+        self.assertEqual(published_status(registry, latest['link'], latest['account'], current)['operation_id'], 'first')
+        self.assertIsNone(published_status(registry, latest['link'], 'other', current))
+        changed = dict(current, target=dict(self.target, source_revision=2))
+        self.assertIsNone(published_status(registry, latest['link'], latest['account'], changed))
+
     async def test_late_response_after_archive(self):
         await self.prepare()
         async def archive(*args, **kwargs):

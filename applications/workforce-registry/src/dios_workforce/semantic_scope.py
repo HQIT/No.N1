@@ -7,7 +7,7 @@ from .access import Access, AccessDenied
 from .authorization import Authorization
 from .knowledge import Knowledge
 from .knowledge_citations import table
-from .knowledge_index import latest, observed, validate, work_sources
+from .knowledge_index import validate, work_sources
 from .registry import check, digest, principal
 from .work_api import Board
 
@@ -105,10 +105,8 @@ async def resolve(r, organization, access, work_id, client, department, *, requi
         ]
     )
     members = []
-    for source, row, ref, account_id in await work_sources(k, work, department, runtime, with_bindings=True):
+    for source, row, ref, account_id, status in await work_sources(k, work, department, runtime, with_bindings=True):
         check(account_id == account, "KNOWLEDGE_VIEW_CHANGED")
-        status = observed(latest(r, ref["id"], account))
-        check(status and status["state"] == "published", "KNOWLEDGE_NOT_INDEXED")
         validate(status, status["target"], None)
         signature = digest([context, row["id"], row["version"], row["space_id"], ref])
         members.append((source, status, signature))

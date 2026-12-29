@@ -585,7 +585,9 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_f
                     scope['task_participant'] = lambda key: participant(key, optional=True)
                     return await semantic.execute(actor_id, a, scope, value, client)
                 except ApiError as exc:
-                    if exc.status in (403,404,409):
+                    if exc.status == 403:
+                        raise AccessDenied('SEMANTIC_ACCESS_DENIED') from None
+                    if exc.status in (404,409):
                         raise HTTPException(409,'SEMANTIC_SOURCE_UNAVAILABLE') from None
                     raise
 
