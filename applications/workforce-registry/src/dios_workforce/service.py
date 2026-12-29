@@ -582,6 +582,7 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_f
                     scope = await resolve(r, o, a, work_id, client, dept, require_write=writing,
                                           activating=value['kind']=='activateRelease', permit=permit)
                     scope['participant'] = participant
+                    scope['task_participant'] = lambda key: participant(key, optional=True)
                     return await semantic.execute(actor_id, a, scope, value, client)
                 except ApiError as exc:
                     if exc.status in (403,404,409):

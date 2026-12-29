@@ -18,6 +18,20 @@ class AuthorizationTests(unittest.IsolatedAsyncioTestCase):
     async def bind(self,member,operator='reader'):
         return await self.req('PUT','/authorization/operators/'+operator+'/member',dict(expected_version=0,member_id=member['id']))
 
+    async def test_missing_task_owner_does_not_authorize_assignment(self):
+        from dios_workforce.access import AccessDenied
+        from dios_workforce.semantic_scope import participants
+
+        r = Registry(self.path/'state')
+        try:
+            resolve = participants(Organization(r), [{'id': 'former', 'enabled': False}])
+            for key in ('former', 'unknown'):
+                self.assertIsNone(resolve(key, optional=True))
+                with self.assertRaises(AccessDenied):
+                    resolve(key)
+        finally:
+            r.db.close()
+
     async def test_job_assignment_preserves_identity_and_does_not_grant_access(self):
         m=await self.member();job=await self.req('POST','/jobs',dict(name='程序员',responsibilities='开发'))
         body=dict(expected_version=m['version'],assignments=[dict(department_id=self.dep,job_id=job['id'])])

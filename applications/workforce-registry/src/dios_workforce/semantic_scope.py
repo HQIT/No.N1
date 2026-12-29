@@ -15,12 +15,14 @@ from .work_api import Board
 def participants(organization, operators):
     auth = Authorization(organization)
 
-    def participant(operator_id, *, recorded=False):
+    def participant(operator_id, *, recorded=False, optional=False):
         if recorded:
             operator_id = operator_id.partition(":")[2]
         operator = next((x for x in operators if x["id"] == operator_id and x.get("enabled", True)), None)
         member = operator and auth.member_scope(operator)
         if not member or not member[0]:
+            if optional:
+                return None
             raise AccessDenied("MEMBER_SCOPE_CHANGED")
         binding = auth.db.execute(
             "SELECT version FROM non1_access_bindings WHERE operator=?", (operator_id,)
