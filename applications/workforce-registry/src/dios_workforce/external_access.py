@@ -133,3 +133,51 @@ async def prepare_grant_set(authorization, oidc, request, *, actor, group_id, so
                 items.append(dict(role=role, scope=dict(type='department', id=department)))
     return dict(principalKind='group', issuer=oidc.issuer, subject=resource,
                 expectedVersion=version, items=items, operatorSubject=session['sub'], requestId=uuid4().hex)
+
+
+async def semantic_proof(cfg, issuer, operator, department):
+    """Confirm the exact departmental read grant and its generation outside the registry lock."""
+    try:
+        token = load(cfg['token_file'], private=True).decode().strip()
+        verifier = load(cfg['grant_reader_file'], private=True).decode().strip()
+        subject = operator['oidc_subject']
+        if not token or not verifier or token == verifier:
+            raise AccessUnavailable
+        base = cfg['base_url'].rstrip('/') + '/v1/applications/non1/'
+        principal = dict(issuer=issuer, subject=subject)
+        async with asyncio.timeout(6), httpx.AsyncClient(base_url=base, trust_env=False) as client:
+            def auth(key):
+                return {'Authorization': 'Bearer ' + key}
+
+            async def grants(key, group=False):
+                data = dict(issuer=issuer, subject=key, principalKind='group' if group else 'user')
+                res = await client.post('grant-set', json=data, headers=auth(verifier))
+                item = res.raise_for_status().json()
+                if type(item['version']) is not int or item['version'] < 0 or not isinstance(item['items'],list):
+                    raise AccessUnavailable
+                return item
+
+            before = await grants(subject)
+            request = dict(principal, permission='non1.read', scope=dict(type='department', id=department))
+            response = await client.post('decisions', json=request, headers=auth(token))
+            data = response.raise_for_status().json()
+            if data['allowed'] is not True or 'non1.read' not in data['permissions']:
+                return None
+            roles = (await client.get('roles', headers=auth(verifier))).raise_for_status().json()
+            versions = {r['id']:r for r in roles['items']}
+            evidence = []
+            for row in data['grants']:
+                if (row['scope_type'],row['scope_id']) != ('department',department) or 'non1.read' not in row['permissions']:
+                    continue
+                group = row.get('subject')
+                grant = await grants(group,True) if group else before
+                role = versions[row['role_id']]
+                if (role['permissions'] != row['permissions'] or type(role['version']) is not int
+                    or dict(role=row['role_id'],scope=request['scope']) not in grant['items']):
+                    raise AccessUnavailable
+                evidence.append((group or '',grant['version'],role['id'],role['version']))
+            if before != await grants(subject):
+                raise AccessUnavailable
+            return sorted(evidence) or None
+    except (httpx.HTTPError, OSError, ValueError, TypeError, KeyError, TimeoutError) as exc:
+        raise AccessUnavailable from exc

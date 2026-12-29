@@ -37,17 +37,25 @@ def observed(job):
     return json.loads(job['observation']) if job and job['observation'] else None
 
 
-def published(r, link, account, current):
+def published_status(r, link, account, current):
     active = current.get('active_generation_id')
     if not active:
-        return False
+        return None
     saved = r.db.execute('''SELECT observation FROM non1_index_jobs
         WHERE link=? AND account=? AND target=? AND observation IS NOT NULL''',
         (link, account, encoded(current['target'])))
-    return any((json.loads(x[0]).get('receipt') or {}).get('generation_id') == active for x in saved)
+    for row in saved:
+        status = json.loads(row[0])
+        if status.get('state') == 'published' and (status.get('receipt') or {}).get('generation_id') == active:
+            return status
+    return None
 
 
-async def work_sources(k, work, department, client):
+def published(r, link, account, current):
+    return published_status(r, link, account, current) is not None
+
+
+async def work_sources(k, work, department, client, *, with_bindings=False):
     """Select only the employee's active, published documents in this work's spaces."""
     employee = work['employee']
     assignment = k.spaces.employee(employee, department)
@@ -75,10 +83,12 @@ async def work_sources(k, work, department, client):
         ref = dict(kind=link['object_kind'], id=link['target_id'], version=link['object_version'])
         current = await client.knowledge_index_target(ref)
         target = current['target']
+        status = published_status(k.r, link['id'], account, current)
         check(target['object_ref']==ref and target['source_id']==row['source_id']
-              and published(k.r, link['id'], account, current), 'KNOWLEDGE_NOT_INDEXED')
-        sources.append(dict(source_id=row['source_id'], source_revision=target['source_revision'],
-                            object_ref=ref, generation_id=current['active_generation_id']))
+              and status is not None, 'KNOWLEDGE_NOT_INDEXED')
+        source = dict(source_id=row['source_id'], source_revision=target['source_revision'],
+                      object_ref=ref, generation_id=current['active_generation_id'])
+        sources.append((source, row, link, account, status) if with_bindings else source)
     return sources
 
 

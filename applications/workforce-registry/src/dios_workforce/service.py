@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import time
+import httpx
 from fastapi import APIRouter, FastAPI, Request, HTTPException, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -70,7 +71,7 @@ class Run(Strict):
     key: str=Field(min_length=1,max_length=120,pattern=r'^[a-zA-Z0-9._-]+$')
 
 
-def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_factory=ApprovalClient):
+def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_factory=ApprovalClient, semantic=None):
     from .jobs import Jobs
     app=FastAPI(title='No.N1', docs_url=None, redoc_url=None, openapi_url=None)
     router=APIRouter()
@@ -135,14 +136,14 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_f
         return operator['id']
 
     class Caller(str):
-        def __new__(cls,id,write):
-            value=str.__new__(cls,id);value.write=write;return value
+        def __new__(cls,id,write,session=False):
+            value=str.__new__(cls,id);value.write=write;value.session=session;return value
 
     async def actor(request:Request):
         auth=request.headers.get('authorization','')
         if not auth and oidc:
             operator, _ = await oidc.authenticate(request)
-            return Caller(await directory_actor(operator),request.method not in ('GET','HEAD'))
+            return Caller(await directory_actor(operator),request.method not in ('GET','HEAD'),session=True)
         if mode=='external':raise HTTPException(401,'OIDC_SESSION_REQUIRED')
         supplied=auth[7:] if auth.startswith('Bearer ') else ''
         for operator in operators:
@@ -496,17 +497,100 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin, approval_f
     install_spaces(router,state,actor,client)
     async def knowledge_reader(request:Request):
         caller=await actor(request)
-        return Caller(str(caller),False)
+        return Caller(str(caller),False,caller.session)
     from .knowledge import install as install_knowledge
     install_knowledge(router,state,actor,knowledge_reader,client)
+    @asynccontextmanager
+    async def semantic_state(who, work_id, value):
+        try:
+            async with governed_state(who, work_id, value) as context:
+                yield context
+        except PermissionError:
+            raise AccessDenied('SEMANTIC_ACCESS_DENIED') from None
+        except httpx.HTTPError:
+            raise external_access.AccessUnavailable from None
+        except (KeyError, TypeError, ValueError):
+            raise HTTPException(409, 'SEMANTIC_VIEW_CHANGED') from None
+
+    @asynccontextmanager
+    async def governed_state(who, work_id, value):
+        from .semantic_scope import identity_snapshot, work_participants
+        if not getattr(semantic,'governed',lambda _:False)(work_id):
+            async with state(who) as (r,o,a):
+                yield r,o,a,None
+            return
+        if not oidc or not who.session:
+            raise AccessDenied('OIDC_SESSION_REQUIRED')
+        department, keys = semantic.people(work_id, str(who), value)
+        async with registry_state(True) as (_,o,_auth):
+            snapshot = identity_snapshot(o,operators,keys,department,external)
+            if str(who) not in snapshot:
+                raise AccessDenied('MEMBER_SCOPE_CHANGED')
+        if external:
+            verified = await work_participants(snapshot,operators,oidc.issuer,department,external)
+        async with state(who) as (r,o,a):
+            if (snapshot != identity_snapshot(o,operators,keys,department,external)
+                    or not a.allows(department) or (external and str(who) not in verified)):
+                raise AccessDenied('MEMBER_SCOPE_CHANGED')
+            if not external:
+                verified = await work_participants(snapshot,operators,oidc.issuer,department,None,o)
+            host = semantic.governed_host(work_id,oidc.issuer,verified,snapshot)
+            if value.get('kind')=='citation':
+                a.business_actions = host.participant(str(who))[1]
+            yield r,o,a,host
+
+    @asynccontextmanager
+    async def citation_state(who, work_id):
+        async with semantic_state(who, work_id, {'kind':'citation'}) as (r,o,a,_host):
+            yield r,o,a
+
     from .knowledge_citations import install as install_citations
-    install_citations(router,state,actor,client)
+    install_citations(router,state,actor,client,semantic=semantic, citation_state=citation_state)
     from .work_api import install as install_work
     install_work(router,state,actor,client)
     from .work_operations import install as install_operations
     install_operations(router,state,actor)
     from .intervention_api import install as install_interventions
     install_interventions(router,state,actor,client,config,approval_factory)
+    if semantic is not None:
+        from dios_sdk.tasks import ApiError
+        from .semantic_scope import participants, resolve
+
+        @router.post('/work-items/{work_id}/semantics')
+        async def semantics(work_id:str, value:dict, who=Depends(knowledge_reader)):
+            async with semantic_state(who,work_id,value) as (r,o,a,host):
+                try:
+                    if host:
+                        dept = host.project.department
+                        permit = host.permit(str(who),value)
+                        scope = await resolve(r, o, a, work_id, client, dept, require_write=bool(permit) or value['kind']=='import',
+                                              activating=bool(permit), permit=permit)
+                        return await host.execute_governed(str(who),a,scope,value,client)
+                    dept, writing = semantic.authorize(work_id, a, value)
+                    if mode != 'local':
+                        raise PermissionError
+                    participant = participants(o, operators)
+                    actor_id, _, _ = participant(str(who))
+                    permit = None
+                    if writing and not a.can_manage(dept):
+                        if not hasattr(semantic, 'business_permit'):
+                            raise PermissionError
+                        permit = semantic.business_permit(work_id, a, value)
+                        if not permit:
+                            raise PermissionError
+                        permit = dict(permit, actor=actor_id)
+                    scope = await resolve(r, o, a, work_id, client, dept, require_write=writing,
+                                          activating=value['kind']=='activateRelease', permit=permit)
+                    scope['participant'] = participant
+                    scope['task_participant'] = lambda key: participant(key, optional=True)
+                    return await semantic.execute(actor_id, a, scope, value, client)
+                except ApiError as exc:
+                    if exc.status == 403:
+                        raise AccessDenied('SEMANTIC_ACCESS_DENIED') from None
+                    if exc.status in (404,409):
+                        raise HTTPException(409,'SEMANTIC_SOURCE_UNAVAILABLE') from None
+                    raise
+
     app.include_router(router,prefix="/api/v1")
     app.include_router(router,prefix="/api/non1",include_in_schema=False)
     return app
