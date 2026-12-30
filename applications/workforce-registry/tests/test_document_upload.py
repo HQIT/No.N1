@@ -34,6 +34,22 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
         await self.req('POST','/knowledge/uploads',dict(self.payload,name='changed'),status=409)
         renamed=await self.req('PUT','/knowledge/'+first['id'],dict(name='renamed',space_id=first['space_id'],link_id=first['link_id'],source_id='',expected_version=1,enabled=True))
         self.assertEqual(renamed['name'],'renamed');self.assertEqual(renamed['source_id'],'')
+    async def test_publication_link_requires_manager_and_matching_digest(self):
+        await self.setup_upload()
+        data={k:self.payload[k] for k in ('employee_id','space_id','expected_version','idempotency_key')}
+        data.update(id='doc',revision=1,generation='current')
+        text=base64.b64decode(self.payload['content_base64']).decode()
+        with patch('dios_workforce.published_library.request') as fetch:
+            await self.req('POST','/knowledge/library/link',data,who='reader',status=403)
+            fetch.assert_not_awaited()
+            fetch.return_value=dict(text=text,name=self.payload['name'],digest='')
+            await self.req('POST','/knowledge/library/link',data,status=409)
+            self.assertFalse(self.calls)
+            fetch.return_value['digest']=hashlib.sha256(text.encode()).hexdigest()
+            stored=await self.req('POST','/knowledge/library/link',data)
+            self.assertEqual(stored['source_id'],'library:'+data['id'])
+            await self.req('POST','/knowledge/'+stored['id']+'/index',dict(expected_version=1),status=409)
+
     async def test_no_publication_for_reader_wrong_department_or_invalid_content(self):
         await self.setup_upload()
         await self.req('POST','/knowledge/uploads',self.payload,who='reader',status=403)

@@ -78,6 +78,16 @@ async def work_sources(k, work, department, client, *, with_bindings=False):
         row = k.get(item['id'])
         link, account = k.reference(row)
         check(link['employee_id']==employee and account==assignment['account'], 'KNOWLEDGE_VIEW_CHANGED')
+        if row['source_id'].startswith('library:'):
+            from .published_library import request
+            saved=k.r.db.execute('SELECT pin FROM non1_library_pins WHERE link_id=?',(link['id'],)).fetchone()
+            check(saved and not with_bindings,'LIBRARY_VIEW_CHANGED')
+            pin=json.loads(saved['pin'])
+            await request(employee,department,op='check',**pin)
+            sources.append(dict(source_id=row['source_id'],source_revision=pin['revision'],
+                object_ref=dict(kind=link['object_kind'],id=link['target_id'],version=link['object_version']),
+                generation_id=pin['generation']))
+            continue
         if not latest(k.r, link['id'], account):
             continue
         ref = dict(kind=link['object_kind'], id=link['target_id'], version=link['object_version'])
@@ -115,6 +125,7 @@ def install(router, state, actor, client, Knowledge):
         async with state(who) as (r,o,a):
             original = context(Knowledge(r,o,a), id)
             version, link, account, source_id, ref = original
+            check(not source_id.startswith('library:'),'LIBRARY_INDEX_MANAGED_EXTERNALLY')
             check(not start or start.expected_version == version, 'KNOWLEDGE_VERSION_CONFLICT')
             job = latest(r, link, account)
             prior = observed(job)

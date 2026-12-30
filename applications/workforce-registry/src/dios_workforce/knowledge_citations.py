@@ -148,6 +148,11 @@ def install(router,state,actor,client,*,semantic=None, citation_state=None):
                     check(binding['enabled'],'KNOWLEDGE_BINDING_DISABLED');check(ref['employee_id']==payload['employee_id'],'CITATION_EMPLOYEE_CHANGED');check(payload['object_ref']==dict(kind=ref['object_kind'],id=ref['target_id'],version=ref['object_version']),'CITATION_REFERENCE_CHANGED')
                     # Receipt metadata differs per invocation but never affects the remote reads.
                     key=encoded([binding['id'],binding['version'],ref,account,{x:v for x,v in payload.items() if x not in receipt}])
+                    if payload['source_id'].startswith('library:'):
+                        saved=r.db.execute('SELECT pin FROM non1_library_pins WHERE link_id=?',(ref['id'],)).fetchone()
+                        check(saved and json.loads(saved['pin'])==dict(id=payload['source_id'][8:],
+                              revision=payload['source_revision'],generation=payload.get('generation_id')),'CITATION_REFERENCE_CHANGED')
+                        binding['department_id']=k.spaces.get(binding['space_id'])['department_id']
                     reads.setdefault(key,(dict(binding),dict(ref),account,payload))
                 except isolated:pass
                 rows.append((row,payload,key))
@@ -155,12 +160,22 @@ def install(router,state,actor,client,*,semantic=None, citation_state=None):
         # Request-local reuse keeps SDK contract negotiation off the per-source path.
         # Each client has one borrower and never crosses an execution account.
         idle={}
-        async def read(account,payload):
+        async def read(binding,ref,account,payload):
             async with locks[payload['source_id']],limit:
                 pool=idle.setdefault(account,[])
                 try:
                     c=pool.pop() if pool else client(account)
-                    source=await c.knowledge_source(payload['source_id'])
+                    if payload['source_id'].startswith('library:'):
+                        from .published_library import request
+                        items=(await request(payload['employee_id'],binding['department_id'],op='list'))['items']
+                        live=next((d for d in items if 'library:'+d['id']==payload['source_id']),None)
+                        if not live or live['revision']<payload['source_revision']:return None
+                        if live['revision']==payload['source_revision'] and (
+                                live['generation']!=payload['generation_id'] or 'sha256:'+live['digest']!=payload['snapshot_id']):
+                            return None
+                        source=dict(revision=live['revision'],object_ref=payload['object_ref'])
+                    else:
+                        source=await c.knowledge_source(payload['source_id'])
                     obj=payload['object_ref']
                     if 'selectors' not in payload or getattr(c,'download_checks_version',False) is not True:
                         await c.object_version(obj['kind'],obj['id'],obj['version'])
@@ -168,7 +183,7 @@ def install(router,state,actor,client,*,semantic=None, citation_state=None):
                     pool.append(c)
                     return 'available' if source['revision']==payload['source_revision'] and source['object_ref']==obj else 'source_updated',extra
                 except isolated:return None
-        results=dict(zip(reads,await asyncio.gather(*(read(x[2],x[3]) for x in reads.values()),return_exceptions=True)))
+        results=dict(zip(reads,await asyncio.gather(*(read(*x) for x in reads.values()),return_exceptions=True)))
         for result in results.values():
             if isinstance(result,BaseException):raise result
         snapshots=[reads[key][:3] for key,result in results.items() if result]
